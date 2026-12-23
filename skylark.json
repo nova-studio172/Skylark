@@ -1,0 +1,33 @@
+{
+  "name": "Skylark",
+  "identifier": "com.nova-studio172.skylark.source",
+  "sourceURL": "https://raw.githubusercontent.com/nova-studio172/Skylark/main/skylark.json",
+  "apps": [
+    {
+      "name": "Skylark",
+      "bundleIdentifier": "com.nova-studio172.skylark",
+      "developerName": "nova-studio172",
+      "subtitle": "Lightweight native iOS browser",
+      "localizedDescription": "Lightweight SwiftUI + WKWebView browser with Liquid Glass, AdGuard-style ad blocking, custom User-Agent, WebRTC/app-redirect blocking, userscripts, AI (bring your own API), Safari bookmark import/export, and background segmented downloads with Live Activities.",
+      "iconURL": "https://raw.githubusercontent.com/nova-studio172/Skylark/main/Skylark/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "tintColor": "#2E7CF6",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.0",
+          "buildVersion": "1",
+          "date": "2026-12-23",
+          "downloadURL": "https://github.com/nova-studio172/Skylark/releases/download/1.0/Skylark.ipa",
+          "size": 711702,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "featuredApps": ["com.nova-studio172.skylark"],
+  "news": []
+}
