@@ -4,63 +4,105 @@ import UniformTypeIdentifiers
 
 // MARK: - Safari-compatible bookmark HTML (Netscape Bookmark format)
 //
-// Safari, Chrome and Firefox all interchange bookmarks as
-// `<!DOCTYPE NETSCAPE-Bookmark-file-1>` HTML: folders are
-// `<DT><H3>Folder</H3>` followed by a nested `<DL>`, bookmarks are
-// `<DT><A HREF="..." ADD_DATE="epoch">Title</A>`. Skylark reads and
-// writes exactly that, so a file exported from Safari on Mac
-// (File > Export Bookmarks) imports here, and Skylark's export
-// imports into Safari / Chrome / Firefox.
+// Export follows Safari's exact Netscape layout, including its
+// `BookmarksBar` Favorites folder. Import remains tolerant of the
+// attribute variations used by Safari, Chrome and Firefox.
 
 enum BookmarkHTML {
     // MARK: Export
 
+    /// Exact Safari layout: no generated-file comment and no outer
+    /// `<DL>`. Quick-dial bookmarks are Safari Favorites, written in
+    /// the `BookmarksBar` folder; everything else follows outside it.
     static func export(_ bookmarks: [Bookmark]) -> String {
-        // Reading List items live in a "Reading List" folder in the
-        // Netscape format (as in Safari's export); an item that also
-        // has a folder keeps it as a subfolder, and parse() maps the
-        // folder back to the readingList flag on import.
-        let bookmarks = bookmarks.map { bookmark -> Bookmark in
-            guard bookmark.readingList == true else { return bookmark }
+        var favorites: [Bookmark] = []
+        var others: [Bookmark] = []
+
+        for bookmark in bookmarks {
             var copy = bookmark
-            if let folder = bookmark.folder, !folder.isEmpty,
-               folder != "Reading List", !folder.hasPrefix("Reading List/") {
-                copy.folder = "Reading List/" + folder
-            } else if (bookmark.folder ?? "").isEmpty {
-                copy.folder = "Reading List"
+            let folder = normalizedFolder(bookmark.folder)
+            // Bookmarks imported by older Skylark versions may carry
+            // Safari's Favorites folder as an ordinary folder path.
+            if folder == "个人收藏" || folder == "BookmarksBar" {
+                copy.folder = nil
+                copy.quickDial = true
+            } else if folder.hasPrefix("个人收藏/") {
+                copy.folder = String(folder.dropFirst("个人收藏/".count))
+                copy.quickDial = true
+            } else if folder.hasPrefix("BookmarksBar/") {
+                copy.folder = String(folder.dropFirst("BookmarksBar/".count))
+                copy.quickDial = true
+            } else {
+                copy.folder = folder.isEmpty ? nil : folder
             }
-            return copy
+
+            // Reading List items use Safari's special folder. A
+            // quick-dial item stays in Favorites; its folder (if any)
+            // is preserved below that folder.
+            if copy.readingList == true, copy.quickDial != true {
+                if let existing = copy.folder, !existing.isEmpty,
+                   existing != "阅读列表", existing != "Reading List",
+                   !existing.hasPrefix("阅读列表/"),
+                   !existing.hasPrefix("Reading List/") {
+                    copy.folder = "阅读列表/" + existing
+                } else if (copy.folder ?? "").isEmpty {
+                    copy.folder = "阅读列表"
+                }
+            }
+
+            if copy.quickDial == true {
+                favorites.append(copy)
+            } else {
+                others.append(copy)
+            }
         }
+
         var out = """
         <!DOCTYPE NETSCAPE-Bookmark-file-1>
-        <!-- This is an automatically generated file.
-             It will be read and overwritten.
-             DO NOT EDIT! -->
+        <HTML>
         <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
-        <TITLE>Bookmarks</TITLE>
-        <H1>Bookmarks</H1>
+        <TITLE>书签</TITLE>
+        <H1>书签</H1>
+        <DT><H3 id="BookmarksBar">个人收藏</H3>
         <DL><p>
 
         """
-        // Root bookmarks first, then folders (nested by "/" path).
-        let root = bookmarks.filter { ($0.folder ?? "").isEmpty }
-        for bookmark in root {
-            out += bookmarkLine(bookmark, indent: 1)
-        }
-        let tree = FolderNode.build(from: bookmarks.filter { !($0.folder ?? "").isEmpty })
-        out += tree.render(indent: 1)
+        out += render(bookmarks: favorites, indent: 1)
         out += "</DL><p>\n"
+        out += render(bookmarks: others, indent: 0)
+        out += "</HTML>\n"
         return out
     }
 
+    /// Render root bookmarks first, then folders in first-appearance
+    /// order, nested by their "/" path.
+    private static func render(bookmarks: [Bookmark], indent: Int) -> String {
+        var out = ""
+        for bookmark in bookmarks where normalizedFolder(bookmark.folder).isEmpty {
+            out += bookmarkLine(bookmark, indent: indent)
+        }
+        let tree = FolderNode.build(
+            from: bookmarks.filter { !normalizedFolder($0.folder).isEmpty })
+        out += tree.render(indent: indent)
+        return out
+    }
+
+    private static func normalizedFolder(_ folder: String?) -> String {
+        (folder ?? "")
+            .split(separator: "/")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "/")
+    }
+
     private static func bookmarkLine(_ bookmark: Bookmark, indent: Int) -> String {
-        let pad = String(repeating: "    ", count: indent)
-        let date = Int((bookmark.dateAdded ?? Date()).timeIntervalSince1970)
+        let pad = String(repeating: "\t", count: indent)
         let title = bookmark.title.isEmpty ? bookmark.urlString : bookmark.title
-        return "\(pad)<DT><A HREF=\"\(escape(bookmark.urlString))\" ADD_DATE=\"\(date)\">\(escape(title))</A>\n"
+        return "\(pad)<DT><A HREF=\"\(escape(bookmark.urlString))\">\(escape(title))</A>\n"
     }
 
     private final class FolderNode {
+        var childNames: [String] = []
         var children: [String: FolderNode] = [:]
         var bookmarks: [Bookmark] = []
 
@@ -68,11 +110,11 @@ enum BookmarkHTML {
             let root = FolderNode()
             for bookmark in bookmarks {
                 var node = root
-                for component in (bookmark.folder ?? "")
-                    .split(separator: "/").map(String.init)
-                    .filter({ !$0.isEmpty }) {
+                for component in normalizedFolder(bookmark.folder)
+                    .split(separator: "/").map(String.init) {
                     if node.children[component] == nil {
                         node.children[component] = FolderNode()
+                        node.childNames.append(component)
                     }
                     node = node.children[component]!
                 }
@@ -83,11 +125,14 @@ enum BookmarkHTML {
 
         func render(indent: Int) -> String {
             var out = ""
-            let pad = String(repeating: "    ", count: indent)
-            for name in children.keys.sorted() {
-                let node = children[name]!
-                let date = Int(Date().timeIntervalSince1970)
-                out += "\(pad)<DT><H3 ADD_DATE=\"\(date)\">\(escape(name))</H3>\n"
+            let pad = String(repeating: "\t", count: indent)
+            for name in childNames {
+                guard let node = children[name] else { continue }
+                if indent == 0, name == "阅读列表" || name == "Reading List" {
+                    out += "\(pad)<DT><H3 id=\"com.apple.ReadingList\">阅读列表</H3>\n"
+                } else {
+                    out += "\(pad)<DT><H3>\(escape(name))</H3>\n"
+                }
                 out += "\(pad)<DL><p>\n"
                 for bookmark in node.bookmarks {
                     out += bookmarkLine(bookmark, indent: indent + 1)
@@ -109,14 +154,23 @@ enum BookmarkHTML {
 
     // MARK: Import (tolerant parser)
 
+    private struct FolderContext {
+        var name: String
+        var isFavorites: Bool
+        var isReadingList: Bool
+    }
+
     /// Parses Netscape bookmark HTML from Safari/Chrome/Firefox.
-    /// Tolerates attribute order/casing, missing ADD_DATE, ICON data
-    /// URIs (skipped), and unclosed DT/DD tags. Non-web schemes
-    /// (place:, javascript:, about:) are skipped.
+    /// Safari's `BookmarksBar` folder maps to quick dial (Favorites),
+    /// excluding that component from the stored folder path. Tolerates
+    /// attribute order/casing, missing ADD_DATE, ICON data URIs
+    /// (skipped), and unclosed DT/DD tags. Non-web schemes are skipped.
     static func parse(_ html: String) -> [Bookmark] {
         var bookmarks: [Bookmark] = []
-        var folderStack: [String] = []
-        var pendingFolder: String?
+        // One entry per open DL; nil is an anonymous DL (for example
+        // Chrome's outer list), keeping nesting depth balanced.
+        var folderStack: [FolderContext?] = []
+        var pendingFolder: FolderContext?
 
         // Tokenize the tags we care about, in document order.
         let pattern = #"(?is)<(/?)(DL|H3|A)\b([^>]*)>(?:([^<]*)</\2>)?"#
@@ -134,19 +188,18 @@ enum BookmarkHTML {
 
             switch (tag, closing) {
             case ("DL", false):
-                if let folder = pendingFolder {
-                    folderStack.append(folder)
-                    pendingFolder = nil
-                } else if !folderStack.isEmpty || !bookmarks.isEmpty {
-                    // Nested DL without an H3: keep depth balanced with
-                    // an empty component that is filtered out below.
-                    folderStack.append("")
-                }
+                folderStack.append(pendingFolder)
+                pendingFolder = nil
             case ("DL", true):
                 if !folderStack.isEmpty { folderStack.removeLast() }
                 pendingFolder = nil
             case ("H3", false):
-                pendingFolder = text
+                let id = attribute("id", in: attrs)
+                pendingFolder = FolderContext(
+                    name: text,
+                    isFavorites: id == "BookmarksBar"
+                        || attribute("PERSONAL_TOOLBAR_FOLDER", in: attrs) != nil,
+                    isReadingList: id == "com.apple.ReadingList")
             case ("A", false):
                 guard let href = attribute("HREF", in: attrs) else { return }
                 let url = decodeEntities(href)
@@ -154,17 +207,22 @@ enum BookmarkHTML {
                 guard let parsed = URL(string: url),
                       let scheme = parsed.scheme?.lowercased(),
                       ["http", "https", "ftp"].contains(scheme) else { return }
-                var folder = folderStack.filter { !$0.isEmpty }
-                    .joined(separator: "/")
-                // Safari's "Reading List" folder maps back to the flag.
-                var readingList: Bool? = nil
-                if folder == "Reading List" {
+
+                let contexts = folderStack.compactMap { $0 }
+                let quickDial = contexts.contains { $0.isFavorites }
+                var readingList = contexts.contains { $0.isReadingList }
+                var components = contexts
+                    .filter { !$0.isFavorites && !$0.isReadingList }
+                    .map(\.name)
+                    .filter { !$0.isEmpty }
+                // Older Safari/other-browser exports may use only a
+                // named Reading List folder without Safari's id.
+                if let first = components.first,
+                   first == "阅读列表" || first == "Reading List" {
                     readingList = true
-                    folder = ""
-                } else if folder.hasPrefix("Reading List/") {
-                    readingList = true
-                    folder = String(folder.dropFirst("Reading List/".count))
+                    components.removeFirst()
                 }
+                let folder = components.joined(separator: "/")
                 let date = attribute("ADD_DATE", in: attrs)
                     .flatMap { TimeInterval($0) }
                     .map { Date(timeIntervalSince1970: $0) }
@@ -173,7 +231,8 @@ enum BookmarkHTML {
                     urlString: url,
                     folder: folder.isEmpty ? nil : folder,
                     dateAdded: date,
-                    readingList: readingList))
+                    quickDial: quickDial ? true : nil,
+                    readingList: readingList ? true : nil))
             default:
                 break
             }
@@ -309,12 +368,16 @@ extension BrowserStore {
         for bookmark in imported {
             if seen.contains(bookmark.urlString) {
                 summary.bookmarksSkipped += 1
-                // A duplicate that arrives as a Reading List item
-                // still upgrades the existing bookmark's flag.
-                if bookmark.readingList == true,
-                   let index = bookmarks.firstIndex(where: { $0.urlString == bookmark.urlString }),
-                   bookmarks[index].readingList != true {
-                    bookmarks[index].readingList = true
+                // A duplicate that arrives as a Favorite or Reading
+                // List item still upgrades the existing flags.
+                if let index = bookmarks.firstIndex(
+                    where: { $0.urlString == bookmark.urlString }) {
+                    if bookmark.quickDial == true {
+                        bookmarks[index].quickDial = true
+                    }
+                    if bookmark.readingList == true {
+                        bookmarks[index].readingList = true
+                    }
                 }
             } else {
                 seen.insert(bookmark.urlString)
