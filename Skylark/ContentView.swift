@@ -536,7 +536,7 @@ struct ContentView: View {
                 // Safari page menu: native popover anchored to this
                 // button at the bottom bar, compact on iPhone too
                 // (not adapted into a sheet).
-                .popover(isPresented: $showMenu, arrowEdge: .bottom) {
+                .popover(isPresented: $showMenu, arrowEdge: nil) {
                     pageMenu
                         .presentationCompactAdaptation(.popover)
                 }
@@ -772,6 +772,10 @@ struct ContentView: View {
                         menuRowLabel("Add Bookmark to…",
                                      icon: "plus.square.on.square")
                     }
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 7, leading: 20,
+                                              bottom: 7, trailing: 20))
+                    .listRowBackground(Color.clear)
                     menuRow("Find in Page", icon: "magnifyingglass") {
                         showFind = true
                     }
@@ -857,6 +861,9 @@ struct ContentView: View {
             }
         }
         .listStyle(.plain)
+        .listRowSeparator(.hidden)
+        .listSectionSeparator(.hidden)
+        .scrollContentBackground(.hidden)
         .tint(.primary)
         .frame(width: menuWidth, height: menuHeight(hasPage: hasPage))
         .animation(.easeInOut(duration: 0.2), value: showAddBookmarkTo)
@@ -919,6 +926,10 @@ struct ContentView: View {
         } label: {
             menuRowLabel(title, icon: icon, indented: indented)
         }
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 7, leading: 20,
+                                  bottom: 7, trailing: 20))
+        .listRowBackground(Color.clear)
     }
 
     /// 页面缩放： native Stepper over Safari's zoom steps, applied
@@ -952,6 +963,10 @@ struct ContentView: View {
             .fixedSize()
         }
         .foregroundStyle(.primary)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 7, leading: 20,
+                                  bottom: 7, trailing: 20))
+        .listRowBackground(Color.clear)
     }
 
     private func stepPageZoom(by offset: Int) {
