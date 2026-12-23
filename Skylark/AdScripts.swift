@@ -28,14 +28,26 @@ enum AdScripts {
         var domainScriptletOrder: [String] = []
         var genericScriptlets: [ScriptletCall] = []
         var unsupportedScriptlets: Set<String> = []
+        /// Extended-CSS rules (`selector:has-text(text)` / `:contains(text)`)
+        /// that plain CSS cannot express; matched by a JS DOM scan.
+        /// Stored as [baseSelector, textPattern].
+        var genericExtended: [[String]] = []
+        var domainExtended: [String: [[String]]] = [:]
+        var domainExtendedOrder: [String] = []
     }
 
     // Caps keep injected payloads and per-page CSS work bounded even when the
     // user updates from a full AdGuard list (tens of thousands of rules).
-    static let maxGenericSelectors = 2_000
-    static let maxDomainSelectorsTotal = 20_000
-    static let maxSelectorsPerPage = 4_000
-    static let maxScriptletsPerPage = 64
+    static let maxGenericSelectors = 4_000
+    static let maxDomainSelectorsTotal = 60_000
+    static let maxSelectorsPerPage = 8_000
+    static let maxScriptletsPerPage = 1_024
+    static let maxExtendedPerPage = 500
+    /// Embedded domain-selector payload cap. The full 60k parse cap would
+    /// mean a multi-MB script compiled in every frame; rules are embedded
+    /// video-site-first, then first-seen, up to this budget, and the JS
+    /// side applies at most `maxSelectorsPerPage` on any one page.
+    static let maxEmbeddedDomainSelectors = 24_000
 
     static let supportedScriptlets: Set<String> = [
         "abort-on-property-read",
@@ -48,6 +60,16 @@ enum AdScripts {
         "json-prune",
         "json-prune-fetch-response",
         "json-prune-xhr-response",
+        "trusted-replace-fetch-response",
+        "trusted-replace-xhr-response",
+        "remove-node-text",
+    ]
+
+    /// uBO/AdGuard alias names normalized to the canonical implementation.
+    static let scriptletAliases: [String: String] = [
+        "set": "set-constant",
+        "aopr": "abort-on-property-read",
+        "aopw": "abort-on-property-write",
     ]
 
     private static var cachedParsed: Parsed?
@@ -81,6 +103,7 @@ enum AdScripts {
     static func parse(_ text: String) -> Parsed {
         var parsed = Parsed()
         var domainSelectorCount = 0
+        var domainExtendedCount = 0
         for rawLine in text.split(separator: "\n") {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("!") || line.hasPrefix("[") { continue }
@@ -92,11 +115,44 @@ enum AdScripts {
             if let range = line.range(of: "#$#//scriptlet(") {
                 let domainsPart = String(line[..<range.lowerBound])
                 let callPart = String(line[range.upperBound...])
-                guard let call = parseScriptletCall(callPart) else { continue }
+                guard let rawCall = parseScriptletCall(callPart) else { continue }
+                let call = ScriptletCall(
+                    name: scriptletAliases[rawCall.name] ?? rawCall.name,
+                    args: rawCall.args)
                 guard supportedScriptlets.contains(call.name) else {
-                    parsed.unsupportedScriptlets.insert(call.name)
+                    parsed.unsupportedScriptlets.insert(rawCall.name)
                     continue
                 }
+                let domains = parseDomainList(domainsPart)
+                if domains.isEmpty {
+                    if parsed.genericScriptlets.count < maxScriptletsPerPage {
+                        parsed.genericScriptlets.append(call)
+                    }
+                } else {
+                    for domain in domains {
+                        if parsed.domainScriptlets[domain] == nil {
+                            parsed.domainScriptletOrder.append(domain)
+                        }
+                        parsed.domainScriptlets[domain, default: []].append(call)
+                    }
+                }
+                continue
+            }
+            // uBO scriptlet rule: [domains]##+js(name, arg, ...)
+            // (exception form #@#+js(...) is not applied).
+            if line.contains("#@#+js(") { continue }
+            if let range = line.range(of: "##+js(") {
+                let domainsPart = String(line[..<range.lowerBound])
+                var callPart = String(line[range.upperBound...])
+                if callPart.hasSuffix(")") { callPart = String(callPart.dropLast()) }
+                let fields = splitScriptletArgs(callPart)
+                guard let rawName = fields.first, !rawName.isEmpty else { continue }
+                let name = scriptletAliases[rawName] ?? rawName
+                guard supportedScriptlets.contains(name) else {
+                    parsed.unsupportedScriptlets.insert(rawName)
+                    continue
+                }
+                let call = ScriptletCall(name: name, args: Array(fields.dropFirst()))
                 let domains = parseDomainList(domainsPart)
                 if domains.isEmpty {
                     if parsed.genericScriptlets.count < maxScriptletsPerPage {
@@ -134,6 +190,25 @@ enum AdScripts {
             if let range = line.range(of: "##") {
                 let domainsPart = String(line[..<range.lowerBound])
                 let selector = String(line[range.upperBound...])
+                if let extended = parseExtendedSelector(selector) {
+                    let domains = parseDomainList(domainsPart)
+                    if domains.isEmpty {
+                        if parsed.genericExtended.count < maxExtendedPerPage,
+                           !parsed.genericExtended.contains(extended) {
+                            parsed.genericExtended.append(extended)
+                        }
+                    } else if domainExtendedCount < 20_000 {
+                        for domain in domains
+                        where !(parsed.domainExtended[domain]?.contains(extended) ?? false) {
+                            if parsed.domainExtended[domain] == nil {
+                                parsed.domainExtendedOrder.append(domain)
+                            }
+                            parsed.domainExtended[domain, default: []].append(extended)
+                            domainExtendedCount += 1
+                        }
+                    }
+                    continue
+                }
                 guard isPlainSelector(selector) else { continue }
                 let domains = parseDomainList(domainsPart)
                 if domains.isEmpty {
@@ -176,9 +251,12 @@ enum AdScripts {
     private static func isPlainSelector(_ selector: String) -> Bool {
         guard !selector.isEmpty, selector.count <= 512 else { return false }
         let lowered = selector.lowercased()
+        // :has()/:not()/:is()/:where() are native in modern WebKit and
+        // stay. Only non-standard extended-CSS markers are rejected here
+        // (:has-text/:contains are handled by parseExtendedSelector).
         for marker in [":has-text", ":contains", ":xpath", ":style(", ":remove(",
                        ":-abp-", ":matches-css", ":matches-attr", ":upward",
-                       ":has(", ":not(", "{", "}", "<", ">", ";"] {
+                       "{", "}", "<", ">", ";"] {
             // Note: ">" is the child combinator in plain CSS; only reject it
             // when it looks like markup. Handled below.
             if marker == ">" { continue }
@@ -186,6 +264,101 @@ enum AdScripts {
         }
         if selector.contains("<") { return false }
         return true
+    }
+
+    /// Split uBO `##+js(...)` arguments on commas that are not inside
+    /// quotes or a /regex/ literal. Args are unquoted in uBO syntax;
+    /// surrounding quotes are stripped when present.
+    private static func splitScriptletArgs(_ part: String) -> [String] {
+        var fields: [String] = []
+        var current = ""
+        var quote: Character?
+        var inRegex = false
+        var escaped = false
+        for ch in part {
+            if escaped { current.append(ch); escaped = false; continue }
+            if ch == "\\" { current.append(ch); escaped = true; continue }
+            if let q = quote {
+                current.append(ch)
+                if ch == q { quote = nil }
+                continue
+            }
+            switch ch {
+            case "'", "\"":
+                quote = ch; current.append(ch)
+            case "/":
+                // A slash starting a field (after comma/space) opens a
+                // regex literal; commas inside it are not separators.
+                let trimmed = current.trimmingCharacters(in: .whitespaces)
+                if trimmed.isEmpty { inRegex = true }
+                else if inRegex { inRegex = false }
+                current.append(ch)
+            case "," where !inRegex:
+                fields.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+            default:
+                current.append(ch)
+            }
+        }
+        fields.append(current.trimmingCharacters(in: .whitespaces))
+        return fields.map { field in
+            var value = field
+            if value.count >= 2,
+               (value.hasPrefix("'") && value.hasSuffix("'"))
+                || (value.hasPrefix("\"") && value.hasSuffix("\"")) {
+                value = String(value.dropFirst().dropLast())
+            }
+            return value
+        }
+    }
+
+    /// Parse an extended-CSS selector of the common form
+    /// `base:has-text(text)` or `base:contains(text)` (also
+    /// `:-abp-contains`). Returns [baseSelector, text] or nil when the
+    /// selector is not (only) that form — other extended markers
+    /// (:upward, :style, chained pseudos…) stay unsupported.
+    private static func parseExtendedSelector(_ selector: String) -> [String]? {
+        guard selector.count <= 512 else { return nil }
+        for marker in [":has-text(", ":contains(", ":-abp-contains("] {
+            guard let range = selector.range(of: marker, options: .caseInsensitive)
+            else { continue }
+            let base = String(selector[..<range.lowerBound])
+                .trimmingCharacters(in: .whitespaces)
+            // Text runs to the matching close paren at end of selector.
+            var rest = String(selector[range.upperBound...])
+            guard rest.hasSuffix(")") else { return nil }
+            rest = String(rest.dropLast())
+            // Reject chained extended pseudos after the text argument.
+            let restLower = rest.lowercased()
+            if restLower.contains(":has-text(") || restLower.contains(":contains(")
+                || restLower.contains(":upward") || restLower.contains(":style(") {
+                return nil
+            }
+            var text = rest.trimmingCharacters(in: .whitespaces)
+            if text.count >= 2,
+               (text.hasPrefix("\"") && text.hasSuffix("\""))
+                || (text.hasPrefix("'") && text.hasSuffix("'")) {
+                text = String(text.dropFirst().dropLast())
+            }
+            guard !text.isEmpty else { return nil }
+            let baseSelector = base.isEmpty ? "div" : base
+            // Base must itself be plain CSS (native :has/:not allowed).
+            guard isPlainSelector(baseSelector) else { return nil }
+            return [baseSelector, text]
+        }
+        return nil
+    }
+
+    /// Rule counts for the settings diagnostics UI.
+    static func counts() -> (cosmetic: Int, scriptlet: Int) {
+        let rules = parsed()
+        let cosmetic = rules.genericSelectors.count
+            + rules.domainSelectors.values.reduce(0) { $0 + $1.count }
+            + rules.genericExtended.count
+            + rules.domainExtended.values.reduce(0) { $0 + $1.count }
+        let scriptlet = rules.genericScriptlets.count
+            + rules.domainScriptlets.values.reduce(0) { $0 + $1.count }
+        return (cosmetic, scriptlet)
     }
 
     /// Parse `'name', 'arg1', 'arg2')` (the part after `//scriptlet(`).
@@ -326,11 +499,11 @@ enum AdScripts {
     /// scriptlets and lets ad elements paint first.
     static func documentStartScript(cosmetic: Bool) -> String {
         let rules = parsed()
-        var parts: [String] = [scriptletLibrary, jsonPruneScript, videoSiteScript]
+        var parts: [String] = [scriptletLibrary, extendedMatcherJS, jsonPruneScript, videoSiteScript]
 
         // Host scriptlets (prioritize the video site, then first-seen).
         var scriptletMap: [String: [[Any]]] = [:]
-        var scriptletBudget = 384
+        var scriptletBudget = maxScriptletsPerPage
         let scriptletDomains = prioritized(rules.domainScriptletOrder)
         for domain in scriptletDomains {
             guard scriptletBudget > 0, let calls = rules.domainScriptlets[domain] else { break }
@@ -345,13 +518,14 @@ enum AdScripts {
               var host = location.hostname.toLowerCase();
               var generic = \(jsonValue(generic));
               var byDomain = \(jsonValue(scriptletMap));
+              var budget = \(maxScriptletsPerPage);
               generic.forEach(function(c) {
-                window.__skylarkScriptlets.run(c[0], c[1]);
+                if (budget-- > 0) window.__skylarkScriptlets.run(c[0], c[1]);
               });
               Object.keys(byDomain).forEach(function(domain) {
                 if (host === domain || host.endsWith('.' + domain)) {
                   byDomain[domain].forEach(function(c) {
-                    window.__skylarkScriptlets.run(c[0], c[1]);
+                    if (budget-- > 0) window.__skylarkScriptlets.run(c[0], c[1]);
                   });
                 }
               });
@@ -364,7 +538,7 @@ enum AdScripts {
                 !rules.genericExceptions.contains($0)
             }
             var domainMap: [String: [String]] = [:]
-            var budget = 8_000
+            var budget = maxEmbeddedDomainSelectors
             for domain in prioritized(rules.domainSelectorOrder) {
                 guard budget > 0, let selectors = rules.domainSelectors[domain] else { break }
                 let taken = Array(selectors.prefix(budget))
@@ -391,25 +565,57 @@ enum AdScripts {
               var byDomain = \(jsonObject(domainMap));
               var exceptions = \(jsonObject(exceptionMap));
               var host = location.hostname.toLowerCase();
-              var selectors = generic.slice();
+              // Host rules first so they survive the per-page cap.
+              var selectors = [];
               var excepted = {};
               Object.keys(byDomain).forEach(function(domain) {
                 if (host === domain || host.endsWith('.' + domain)) {
                   selectors = selectors.concat(byDomain[domain]);
                 }
               });
+              selectors = selectors.concat(generic);
               Object.keys(exceptions).forEach(function(domain) {
                 if (host === domain || host.endsWith('.' + domain)) {
                   exceptions[domain].forEach(function(sel) { excepted[sel] = true; });
                 }
               });
               selectors = selectors.filter(function(sel) { return !excepted[sel]; });
+              selectors = Array.from(new Set(selectors)).slice(0, \(maxSelectorsPerPage));
               if (!selectors.length) return;
               window.__skylarkCosmetic = window.__skylarkCosmetic || [];
               window.__skylarkCosmetic = window.__skylarkCosmetic.concat(selectors);
               \(cssInjectorJS)
             })();
             """)
+
+            // Extended-CSS (:has-text/:contains) via JS DOM scan.
+            var extendedMap: [String: [[String]]] = [:]
+            var extendedBudget = maxExtendedPerPage * 4
+            for domain in prioritized(rules.domainExtendedOrder) {
+                guard extendedBudget > 0,
+                      let entries = rules.domainExtended[domain] else { break }
+                let taken = Array(entries.prefix(extendedBudget))
+                extendedBudget -= taken.count
+                extendedMap[domain] = taken
+            }
+            if !rules.genericExtended.isEmpty || !extendedMap.isEmpty {
+                parts.append("""
+                (function() {
+                  var host = location.hostname.toLowerCase();
+                  var rules = \(jsonValue(rules.genericExtended));
+                  var byDomain = \(jsonValue(extendedMap));
+                  Object.keys(byDomain).forEach(function(domain) {
+                    if (host === domain || host.endsWith('.' + domain)) {
+                      rules = byDomain[domain].concat(rules);
+                    }
+                  });
+                  rules = rules.slice(0, \(maxExtendedPerPage));
+                  if (rules.length && window.__skylarkExtended) {
+                    window.__skylarkExtended.apply(rules);
+                  }
+                })();
+                """)
+            }
         }
         return parts.joined(separator: "\n")
     }
@@ -453,15 +659,98 @@ enum AdScripts {
         if selectors.count > maxSelectorsPerPage {
             selectors = Array(selectors.prefix(maxSelectorsPerPage))
         }
-        guard !selectors.isEmpty else { return nil }
+        var extended: [[String]] = []
+        candidate = lowered
+        while true {
+            if let found = rules.domainExtended[candidate] {
+                extended.append(contentsOf: found)
+            }
+            guard let dot = candidate.firstIndex(of: ".") else { break }
+            candidate = String(candidate[candidate.index(after: dot)...])
+            if !candidate.contains(".") { break }
+        }
+        extended = Array(extended.prefix(maxExtendedPerPage))
+        guard !selectors.isEmpty || !extended.isEmpty else { return nil }
         return """
         (function() {
           window.__skylarkCosmetic = window.__skylarkCosmetic || [];
           window.__skylarkCosmetic = window.__skylarkCosmetic.concat(\(jsonArray(selectors)));
           \(cssInjectorJS)
+          if (window.__skylarkExtended) {
+            window.__skylarkExtended.apply(\(jsonValue(extended)));
+          }
         })();
         """
     }
+
+    /// Extended-CSS matcher for `base:has-text(text)` / `:contains(text)`
+    /// rules: scans matching elements, hides those whose text matches
+    /// (literal substring, or /regex/flags), and re-scans on DOM mutation
+    /// (throttled). Hiding (not removing) keeps layout scripts from
+    /// erroring on missing nodes.
+    private static let extendedMatcherJS = #"""
+    (function() {
+      if (window.__skylarkExtended) return;
+      var rules = [];
+      var scheduled = false;
+      function textMatches(pattern, text) {
+        if (!pattern) return false;
+        var m = pattern.match(/^\/(.+)\/([a-z]*)$/);
+        if (m) {
+          try { return new RegExp(m[1], m[2]).test(text); } catch (e) { return false; }
+        }
+        return text.indexOf(pattern) !== -1;
+      }
+      function scan() {
+        scheduled = false;
+        if (!rules.length || !document.documentElement) return;
+        rules.forEach(function(rule) {
+          var base = rule[0], pattern = rule[1];
+          var nodes;
+          try { nodes = document.querySelectorAll(base); } catch (e) { return; }
+          var limit = Math.min(nodes.length, 2000);
+          for (var i = 0; i < limit; i++) {
+            var el = nodes[i];
+            if (el.__skylarkHidden) continue;
+            var text = el.textContent || '';
+            if (text.length > 4000) text = text.slice(0, 4000);
+            if (textMatches(pattern, text)) {
+              el.__skylarkHidden = true;
+              try { el.style.setProperty('display', 'none', 'important'); } catch (e) {}
+            }
+          }
+        });
+      }
+      function schedule() {
+        if (scheduled) return;
+        scheduled = true;
+        setTimeout(scan, 400);
+      }
+      window.__skylarkExtended = {
+        apply: function(newRules) {
+          (newRules || []).forEach(function(rule) {
+            var key = rule[0] + '\u0001' + rule[1];
+            var exists = rules.some(function(r) {
+              return (r[0] + '\u0001' + r[1]) === key;
+            });
+            if (!exists && rules.length < 500) rules.push(rule);
+          });
+          scan();
+          if (!window.__skylarkExtendedWatching && document.documentElement) {
+            window.__skylarkExtendedWatching = true;
+            try {
+              new MutationObserver(schedule).observe(document.documentElement, {
+                childList: true, subtree: true
+              });
+            } catch (e) {}
+            if (document.readyState === 'loading') {
+              document.addEventListener('DOMContentLoaded', schedule, { once: true });
+            }
+          }
+        }
+      };
+    })();
+    """#
 
     /// (Re)builds the cosmetic <style> element from accumulated selectors.
     /// Idempotent; safe to run at document start (attaches to <html>) and
@@ -519,33 +808,124 @@ enum AdScripts {
         if (raw === 'trueFunc') return function() { return true; };
         if (raw === 'falseFunc') return function() { return false; };
         var num = Number(raw);
-        if (raw !== '' && !isNaN(num)) return num;
+        if (raw !== '' && raw !== undefined && !isNaN(num)) return num;
         return raw;
       }
       function matchesPattern(pattern, text) {
         if (!pattern) return true;
         try {
-          var m = pattern.match(/^\/(.+)\/([a-z]*)$/);
-          if (m) return new RegExp(m[1], m[2]).test(text);
+          var m = String(pattern).match(/^\/(.+)\/([a-z]*)$/);
+          if (m) return new RegExp(m[1], m[2]).test(text || '');
         } catch (e) {}
-        return text.indexOf(pattern) !== -1;
+        return (text || '').indexOf(pattern) !== -1;
       }
-      var pruneKeys = ['adPlacements','playerAds','adSlots','adBreakParams',
-        'adBreakHeartbeatParams','playerAdParams','enforcementMessageViewModel',
-        'adServingData','instreamAdBreakParams'];
+
+      // ---- Ad-field pruning: raw-text rewrite first, object prune second ----
+      // Renaming the keys in the raw JSON text means the page's own parser
+      // never produces ad fields at all, whichever code path it uses
+      // (JSON.parse, Response.json/text, XHR, TextDecoder + JSON.parse).
+      // Object pruning then covers payloads that arrive as live objects
+      // (inline globals, responseType 'json').
+      var pruneKeys = ['adPlacements', 'adPlacement', 'playerAds', 'adSlots',
+        'adBreakParams', 'adBreakHeartbeatParams', 'playerAdParams',
+        'enforcementMessageViewModel', 'adServingData',
+        'instreamAdBreakParams', 'adInterruptions'];
       var prunePaths = [];
+      var fetchReplacements = [];
+      var xhrReplacements = [];
+
+      function textMayContainAds(text) {
+        if (typeof text !== 'string' || text.length < 12) return false;
+        for (var i = 0; i < pruneKeys.length; i++) {
+          if (text.indexOf(pruneKeys[i]) !== -1) return true;
+        }
+        return false;
+      }
+      function rewriteRaw(text) {
+        var out = text;
+        for (var i = 0; i < pruneKeys.length; i++) {
+          var key = pruneKeys[i];
+          if (out.indexOf(key) === -1) continue;
+          out = out.split('"' + key + '":').join('"' + key + '_":');
+          out = out.split('"' + key + '" :').join('"' + key + '_" :');
+          // Escaped form inside a JSON string that gets parsed again later.
+          out = out.split('\\"' + key + '\\":').join('\\"' + key + '_\\":');
+        }
+        return out;
+      }
+      function applyReplacements(text, url, list) {
+        var out = text;
+        list.forEach(function(rule) {
+          if (!matchesPattern(rule.urlPattern, url || '')) return;
+          try {
+            var m = String(rule.pattern).match(/^\/(.+)\/([a-z]*)$/);
+            if (m) {
+              var flags = m[2].indexOf('g') === -1 ? m[2] + 'g' : m[2];
+              out = out.replace(new RegExp(m[1], flags), rule.replacement);
+            } else if (rule.pattern) {
+              out = out.split(rule.pattern).join(rule.replacement);
+            }
+          } catch (e) {}
+        });
+        return out;
+      }
+      // Full raw-text pipeline. Returns the original string when nothing
+      // matched, so callers can avoid reconstructing responses needlessly.
+      function processText(text, url, kind) {
+        if (typeof text !== 'string' || !text) return text;
+        var list = kind === 'xhr' ? xhrReplacements : fetchReplacements;
+        var out = text;
+        if (list.length) out = applyReplacements(out, url, list);
+        if (textMayContainAds(out)) out = rewriteRaw(out);
+        if (prunePaths.length) {
+          var head = prunePaths.some(function(path) {
+            return out.indexOf(path.split('.')[0]) !== -1;
+          });
+          if (head) {
+            try {
+              var parsed = origJSONParse(out);
+              pruneObject(parsed);
+              out = JSON.stringify(parsed);
+            } catch (e) {}
+          }
+        }
+        return out;
+      }
+
+      // Swallow later writes of ad fields onto a player-response object:
+      // the player sometimes merges a fresh response into the existing one.
+      function trapAdKeys(node) {
+        ['adPlacements', 'playerAds', 'adSlots'].forEach(function(key) {
+          try {
+            var desc = Object.getOwnPropertyDescriptor(node, key);
+            if (desc && desc.configurable === false) return;
+            Object.defineProperty(node, key, {
+              configurable: true, enumerable: false,
+              get: function() { return []; },
+              set: function() {}
+            });
+          } catch (e) {}
+        });
+      }
       function pruneObject(root) {
         if (!root || typeof root !== 'object') return root;
         var seen = (typeof WeakSet !== 'undefined') ? new WeakSet() : null;
-        var budget = 20000;
+        var budget = 60000;
         (function walk(node, depth) {
-          if (!node || typeof node !== 'object' || depth > 14 || budget-- <= 0) return;
+          if (!node || typeof node !== 'object' || depth > 20 || budget-- <= 0) return;
           if (seen) { if (seen.has(node)) return; seen.add(node); }
           if (Array.isArray(node)) {
             for (var i = 0; i < node.length; i++) walk(node[i], depth + 1);
             return;
           }
-          pruneKeys.forEach(function(k) { if (k in node) delete node[k]; });
+          var hadAds = false;
+          pruneKeys.forEach(function(k) {
+            if (k in node) { hadAds = true; try { delete node[k]; } catch (e) {} }
+            if ((k + '_') in node) { try { delete node[k + '_']; } catch (e) {} }
+          });
+          var playerLike = ('videoDetails' in node) ||
+            ('playabilityStatus' in node) || ('streamingData' in node);
+          if (hadAds || playerLike) trapAdKeys(node);
           Object.keys(node).forEach(function(k) { walk(node[k], depth + 1); });
         })(root, 0);
         prunePaths.forEach(function(path) {
@@ -553,66 +933,136 @@ enum AdScripts {
           (function del(node, i) {
             if (!node || typeof node !== 'object') return;
             if (i === parts.length - 1) {
-              if (parts[i] === '*') Object.keys(node).forEach(function(k){ delete node[k]; });
+              if (parts[i] === '*') Object.keys(node).forEach(function(k) { delete node[k]; });
               else delete node[parts[i]];
               return;
             }
-            if (parts[i] === '*') Object.keys(node).forEach(function(k){ del(node[k], i + 1); });
+            if (parts[i] === '*') Object.keys(node).forEach(function(k) { del(node[k], i + 1); });
             else del(node[parts[i]], i + 1);
           })(root, 0);
         });
         return root;
       }
-      function textMayContainAds(text) {
-        if (typeof text !== 'string') return false;
-        for (var i = 0; i < pruneKeys.length; i++) {
-          if (text.indexOf(pruneKeys[i]) !== -1) return true;
-        }
-        return prunePaths.length > 0;
-      }
+
+      var origJSONParse = JSON.parse;
       var pruneInstalled = false;
+      var processedResponses = (typeof WeakSet !== 'undefined') ? new WeakSet() : null;
+
+      function pruneNestedPlayerConfig(value) {
+        try {
+          var args = value && value.config && value.config.args;
+          if (!args) return;
+          ['raw_player_response', 'raw_watch_next_response'].forEach(function(key) {
+            var raw = args[key];
+            if (typeof raw === 'string' && textMayContainAds(raw)) {
+              args[key] = rewriteRaw(raw);
+            } else if (raw && typeof raw === 'object') {
+              pruneObject(raw);
+            }
+          });
+        } catch (e) {}
+      }
+
       function installPrune() {
         if (pruneInstalled) return;
         pruneInstalled = true;
+
+        // JSON.parse: rewrite raw text before the page's parser sees it.
         try {
-          var origParse = JSON.parse;
           JSON.parse = function(text, reviver) {
-            var result = origParse.apply(JSON, arguments);
-            try { if (textMayContainAds(text)) pruneObject(result); } catch (e) {}
-            return result;
+            if (typeof text === 'string' &&
+                (textMayContainAds(text) || prunePaths.length)) {
+              var rewritten = processText(text, '', 'fetch');
+              var result = origJSONParse.call(JSON, rewritten, reviver);
+              try { pruneObject(result); } catch (e) {}
+              return result;
+            }
+            return origJSONParse.apply(JSON, arguments);
           };
         } catch (e) {}
+
+        // Response.text/json: catches any fetch the fetch hook did not
+        // inspect (unknown content type, Request objects, etc.).
         try {
-          if (window.Response && Response.prototype.json) {
-            var origJson = Response.prototype.json;
+          if (window.Response && Response.prototype.text) {
+            var origText = Response.prototype.text;
+            Response.prototype.text = function() {
+              var self = this;
+              return origText.apply(this, arguments).then(function(text) {
+                try {
+                  if (processedResponses && processedResponses.has(self)) return text;
+                  return processText(text, self.url || '', 'fetch');
+                } catch (e) { return text; }
+              });
+            };
             Response.prototype.json = function() {
-              return origJson.apply(this, arguments).then(function(v) {
-                try { pruneObject(v); } catch (e) {}
-                return v;
+              var self = this;
+              return origText.call(this).then(function(text) {
+                var processed = text;
+                try {
+                  if (!(processedResponses && processedResponses.has(self))) {
+                    processed = processText(text, self.url || '', 'fetch');
+                  }
+                } catch (e) {}
+                var value = origJSONParse(processed);
+                try { pruneObject(value); } catch (e) {}
+                return value;
               });
             };
           }
         } catch (e) {}
+
+        // fetch: inspect player/next-style API and JSON responses, rewrite
+        // the raw body, and hand back a reconstructed Response preserving
+        // status, statusText and headers (minus length/encoding).
         try {
           if (window.fetch) {
             var origFetch = window.fetch;
-            window.fetch = function() {
+            window.fetch = function(input, init) {
+              var requestURL = '';
+              try {
+                requestURL = (typeof input === 'string') ? input
+                  : (input && input.url) || String(input);
+              } catch (e) {}
               return origFetch.apply(window, arguments).then(function(response) {
                 try {
-                  var type = response.headers && response.headers.get('content-type') || '';
-                  var length = parseInt(response.headers && response.headers.get('content-length') || '0', 10);
-                  if (!response.ok || type.indexOf('json') === -1 || length > 5000000) return response;
+                  var url = response.url || requestURL;
+                  var type = '';
+                  var length = 0;
+                  try {
+                    type = (response.headers.get('content-type') || '').toLowerCase();
+                    length = parseInt(response.headers.get('content-length') || '0', 10);
+                  } catch (e) {}
+                  var apiLike = /\/(player|next|browse|search|guide|reel_watch|get_watch)(\?|\/|$)/.test(url) ||
+                    url.indexOf('/v1/') !== -1;
+                  var jsonLike = type.indexOf('json') !== -1 ||
+                    type.indexOf('text/plain') !== -1 || type === '';
+                  var binary = /^(image|video|audio|font)\//.test(type) ||
+                    type.indexOf('event-stream') !== -1 ||
+                    type.indexOf('octet-stream') !== -1 ||
+                    type.indexOf('protobuf') !== -1;
+                  if (binary || length > 25000000) return response;
+                  if (!apiLike && !jsonLike && !fetchReplacements.length) return response;
+                  if (response.status === 204 || response.status === 304) return response;
                   return response.clone().text().then(function(text) {
-                    if (!textMayContainAds(text)) return response;
+                    var processed = processText(text, url, 'fetch');
+                    if (processed === text) return response;
                     try {
-                      var pruned = JSON.stringify(pruneObject(JSON.parse(text)));
                       var headers = new Headers(response.headers);
                       headers.delete('content-length');
                       headers.delete('content-encoding');
-                      return new Response(pruned, {
-                        status: response.status, statusText: response.statusText,
+                      var rebuilt = new Response(processed, {
+                        status: response.status,
+                        statusText: response.statusText,
                         headers: headers
                       });
+                      try {
+                        Object.defineProperty(rebuilt, 'url', { value: url });
+                        Object.defineProperty(rebuilt, 'redirected',
+                          { value: response.redirected });
+                      } catch (e) {}
+                      if (processedResponses) processedResponses.add(rebuilt);
+                      return rebuilt;
                     } catch (e) { return response; }
                   }, function() { return response; });
                 } catch (e) { return response; }
@@ -620,9 +1070,16 @@ enum AdScripts {
             };
           }
         } catch (e) {}
+
+        // XHR: rewrite responseText raw, prune responseType 'json' objects.
         try {
           var proto = window.XMLHttpRequest && XMLHttpRequest.prototype;
           if (proto) {
+            var origOpen = proto.open;
+            proto.open = function(method, url) {
+              try { this.__skylarkURL = String(url); } catch (e) {}
+              return origOpen.apply(this, arguments);
+            };
             var textDesc = Object.getOwnPropertyDescriptor(proto, 'responseText');
             var respDesc = Object.getOwnPropertyDescriptor(proto, 'response');
             var cache = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
@@ -632,10 +1089,11 @@ enum AdScripts {
                 get: function() {
                   var raw = textDesc.get.call(this);
                   try {
-                    if (this.readyState === 4 && (!this.responseType || this.responseType === 'text') &&
-                        textMayContainAds(raw)) {
+                    if (this.readyState === 4 &&
+                        (!this.responseType || this.responseType === 'text') &&
+                        typeof raw === 'string') {
                       if (cache && cache.has(this)) return cache.get(this);
-                      var out = JSON.stringify(pruneObject(JSON.parse(raw)));
+                      var out = processText(raw, this.__skylarkURL || '', 'xhr');
                       if (cache) cache.set(this, out);
                       return out;
                     }
@@ -650,7 +1108,13 @@ enum AdScripts {
                 get: function() {
                   var raw = respDesc.get.call(this);
                   try {
-                    if (this.readyState === 4 && this.responseType === 'json') pruneObject(raw);
+                    if (this.readyState === 4 && this.responseType === 'json') {
+                      pruneObject(raw);
+                    } else if (this.readyState === 4 &&
+                               (!this.responseType || this.responseType === 'text') &&
+                               typeof raw === 'string') {
+                      return processText(raw, this.__skylarkURL || '', 'xhr');
+                    }
                   } catch (e) {}
                   return raw;
                 }
@@ -658,34 +1122,111 @@ enum AdScripts {
             }
           }
         } catch (e) {}
-        // Trap well-known player-data globals: prune on assignment.
-        ['ytInitialPlayerResponse','ytInitialData','ytplayer'].forEach(function(name) {
+
+        // Player-data globals: prune/rename on assignment. Inline scripts
+        // assign object literals directly (no JSON.parse involved), so this
+        // trap — in the page world — is what covers first load.
+        var globalNames = ['ytInitialPlayerResponse', 'ytInitialData',
+          'ytplayer', 'ytInitialGuideData'];
+        globalNames.forEach(function(name) {
           try {
             var current = window[name];
-            if (current && typeof current === 'object') pruneObject(current);
+            if (current && typeof current === 'object') {
+              pruneObject(current);
+              pruneNestedPlayerConfig(current);
+            }
+            var desc = Object.getOwnPropertyDescriptor(window, name);
+            if (desc && desc.configurable === false) return;
             Object.defineProperty(window, name, {
               configurable: true, enumerable: true,
               get: function() { return current; },
               set: function(v) {
-                try { if (v && typeof v === 'object') pruneObject(v); } catch (e) {}
+                try {
+                  if (v && typeof v === 'object') {
+                    pruneObject(v);
+                    pruneNestedPlayerConfig(v);
+                  }
+                } catch (e) {}
                 current = v;
               }
             });
           } catch (e) {}
         });
+        // Safety net for the first seconds: if the page redefines a global
+        // or merges ad fields into the existing object after assignment,
+        // prune again. Cheap and time-boxed.
+        var polls = 0;
+        var poller = setInterval(function() {
+          polls++;
+          if (polls > 40) { clearInterval(poller); return; }
+          globalNames.forEach(function(name) {
+            try {
+              var value = window[name];
+              if (value && typeof value === 'object') {
+                pruneObject(value);
+                pruneNestedPlayerConfig(value);
+              }
+            } catch (e) {}
+          });
+        }, 400);
       }
+
       window.__skylarkPrune = {
         install: installPrune,
         prune: pruneObject,
+        rewrite: rewriteRaw,
         addPaths: function(args) {
           (args || []).forEach(function(arg) {
             String(arg).split(/\s+/).forEach(function(path) {
-              if (path) prunePaths.push(path);
+              // Fetch/xhr variants may carry a URL pattern argument; it is
+              // not a JSON path. Paths never contain '/'.
+              if (path && path.indexOf('/') === -1) prunePaths.push(path);
             });
           });
           installPrune();
+        },
+        addReplacement: function(kind, pattern, replacement, urlPattern) {
+          var rule = {
+            pattern: pattern || '',
+            replacement: replacement === undefined ? '' : replacement,
+            urlPattern: urlPattern || ''
+          };
+          if (kind === 'xhr') xhrReplacements.push(rule);
+          else fetchReplacements.push(rule);
+          installPrune();
         }
       };
+
+      function setConstant(chain, raw) {
+        var parts = String(chain).split('.');
+        var value = parseValue(raw);
+        (function define(obj, i) {
+          if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) return;
+          var prop = parts[i];
+          if (i === parts.length - 1) {
+            try {
+              Object.defineProperty(obj, prop, {
+                configurable: true, writable: false, value: value
+              });
+            } catch (e) { try { obj[prop] = value; } catch (e2) {} }
+            return;
+          }
+          var child = obj[prop];
+          if (!child || typeof child !== 'object') child = {};
+          define(child, i + 1);
+          try {
+            Object.defineProperty(obj, prop, {
+              configurable: true, enumerable: true,
+              get: function() { return child; },
+              set: function(v) {
+                child = (v && typeof v === 'object') ? v : {};
+                define(child, i + 1);
+              }
+            });
+          } catch (e) { try { obj[prop] = child; } catch (e2) {} }
+        })(window, 0);
+      }
+
       var impl = {
         'abort-on-property-read': function(chain) {
           var t = chainParent(chain); if (!t || t.obj == null) return;
@@ -709,35 +1250,8 @@ enum AdScripts {
             });
           } catch (e) {}
         },
-        'set-constant': function(chain, raw) {
-          var parts = String(chain).split('.');
-          var value = parseValue(raw);
-          (function define(obj, i) {
-            if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) return;
-            var prop = parts[i];
-            if (i === parts.length - 1) {
-              try {
-                Object.defineProperty(obj, prop, {
-                  configurable: true, writable: false, value: value
-                });
-              } catch (e) { try { obj[prop] = value; } catch (e2) {} }
-              return;
-            }
-            var child = obj[prop];
-            if (!child || typeof child !== 'object') child = {};
-            define(child, i + 1);
-            try {
-              Object.defineProperty(obj, prop, {
-                configurable: true, enumerable: true,
-                get: function() { return child; },
-                set: function(v) {
-                  child = (v && typeof v === 'object') ? v : {};
-                  define(child, i + 1);
-                }
-              });
-            } catch (e) { try { obj[prop] = child; } catch (e2) {} }
-          })(window, 0);
-        },
+        'set-constant': setConstant,
+        'set': setConstant,
         'prevent-setTimeout': function(pattern, delay) {
           var orig = window.setTimeout;
           window.setTimeout = function(fn, ms) {
@@ -792,6 +1306,25 @@ enum AdScripts {
             setTimeout(function() { pending = false; run(); }, 500);
           }).observe(document.documentElement, { childList: true, subtree: true, attributes: true });
         },
+        'remove-node-text': function(selector, pattern) {
+          var sel = selector || 'script';
+          var run = function() {
+            try {
+              document.querySelectorAll(sel).forEach(function(el) {
+                if (matchesPattern(pattern, el.textContent || '')) el.remove();
+              });
+            } catch (e) {}
+          };
+          run();
+          var pending = false;
+          try {
+            new MutationObserver(function() {
+              if (pending) return;
+              pending = true;
+              setTimeout(function() { pending = false; run(); }, 500);
+            }).observe(document.documentElement, { childList: true, subtree: true });
+          } catch (e) {}
+        },
         'json-prune': function() {
           window.__skylarkPrune.addPaths(Array.prototype.slice.call(arguments));
         },
@@ -800,6 +1333,12 @@ enum AdScripts {
         },
         'json-prune-xhr-response': function() {
           window.__skylarkPrune.addPaths(Array.prototype.slice.call(arguments));
+        },
+        'trusted-replace-fetch-response': function(pattern, replacement, urlPattern) {
+          window.__skylarkPrune.addReplacement('fetch', pattern, replacement, urlPattern);
+        },
+        'trusted-replace-xhr-response': function(pattern, replacement, urlPattern) {
+          window.__skylarkPrune.addReplacement('xhr', pattern, replacement, urlPattern);
         }
       };
       window.__skylarkScriptlets = {

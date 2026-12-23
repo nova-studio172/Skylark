@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct HistoryView: View {
     @ObservedObject var store: BrowserStore
@@ -59,13 +60,38 @@ struct BookmarksView: View {
                         store.openInNewTab(bookmark.urlString)
                         dismiss()
                     } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(bookmark.title).lineLimit(1)
-                            Text(bookmark.folder.map { "\($0) · \(bookmark.urlString)" }
-                                 ?? bookmark.urlString)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(bookmark.title).lineLimit(1)
+                                Text(bookmark.folder.map { "\($0) · \(bookmark.urlString)" }
+                                     ?? bookmark.urlString)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            if bookmark.quickDial == true {
+                                Image(systemName: "pin.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel(Text("Quick Dial"))
+                            }
+                        }
+                    }
+                    .contextMenu {
+                        Button {
+                            store.toggleQuickDial(bookmark)
+                        } label: {
+                            Label(bookmark.quickDial == true
+                                  ? "Remove from Quick Dial"
+                                  : "Add to Quick Dial",
+                                  systemImage: bookmark.quickDial == true
+                                  ? "pin.slash" : "pin")
+                        }
+                        Button {
+                            UIPasteboard.general.string = bookmark.urlString
+                        } label: {
+                            Label("Copy Link", systemImage: "doc.on.doc")
                         }
                     }
                 }

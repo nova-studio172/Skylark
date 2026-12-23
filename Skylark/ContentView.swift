@@ -17,6 +17,10 @@ struct ContentView: View {
     @State private var showDownloads = false
     @State private var showUserscripts = false
     @State private var showAI = false
+    @State private var showAddPageTo = false
+    @State private var showFillCard = false
+    @State private var showFillAddress = false
+    @ObservedObject private var vault = Vault.shared
     @State private var showFind = false
     @State private var findText = ""
     @FocusState private var addressFocused: Bool
@@ -24,7 +28,7 @@ struct ContentView: View {
     private var tab: BrowserTab? { store.selectedTab }
 
     struct Suggestion: Identifiable, Equatable {
-        enum Kind { case history, bookmark, search }
+        enum Kind { case history, bookmark, search, recent }
         let kind: Kind
         let title: String
         let subtitle: String
@@ -36,6 +40,7 @@ struct ContentView: View {
             case .history: return "clock"
             case .bookmark: return "bookmark"
             case .search: return "magnifyingglass"
+            case .recent: return "clock.arrow.circlepath"
             }
         }
     }
@@ -107,9 +112,40 @@ struct ContentView: View {
         .sheet(isPresented: $showDownloads) { DownloadsView(store: store) }
         .sheet(isPresented: $showUserscripts) { UserscriptsView(store: store) }
         .sheet(isPresented: $showAI) { AIPanelView(store: store) }
+        .sheet(isPresented: $showAddPageTo) { addPageToSheet }
+        .sheet(isPresented: $showFillCard) { fillCardSheet }
+        .sheet(isPresented: $showFillAddress) { fillAddressSheet }
+        // Site-permission prompt. The isPresented setter is a no-op:
+        // the buttons resolve the request (which advances the queue),
+        // and alert dismissal must not resolve the next request.
+        .alert("Site Permission",
+               isPresented: Binding(
+                   get: { store.pendingPermission != nil },
+                   set: { _ in }),
+               presenting: store.pendingPermission) { _ in
+            Button("Allow") { store.resolvePermission(allow: true, remember: true) }
+            Button("Allow Once") { store.resolvePermission(allow: true, remember: false) }
+            Button("Deny", role: .cancel) {
+                store.resolvePermission(allow: false, remember: true)
+            }
+        } message: { request in
+            Text("\(request.host) wants to use \(permissionKindLabel(request.kind)).")
+        }
+        .alert("Save Password?",
+               isPresented: Binding(
+                   get: { store.pendingPasswordSave != nil },
+                   set: { _ in }),
+               presenting: store.pendingPasswordSave) { _ in
+            Button("Save") { store.confirmPasswordSave() }
+            Button("Not Now", role: .cancel) { store.dismissPasswordSave() }
+        } message: { pending in
+            Text(pending.username.isEmpty
+                 ? "Save the password for \(pending.host)?"
+                 : "Save the password for \(pending.username) on \(pending.host)?")
+        }
     }
 
-    // MARK: - Start page
+    // MARK: - Start page (quick dial only)
 
     private var startPage: some View {
         VStack(spacing: 20) {
@@ -124,28 +160,49 @@ struct ContentView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            if !store.bookmarks.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(store.bookmarks.prefix(12)) { bookmark in
+            if store.settings.quickDialOnStart {
+                if store.quickDialBookmarks.isEmpty {
+                    Text("Add a page to Quick Dial from the menu and it will appear here.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 40)
+                } else {
+                    ScrollView(showsIndicators: false) {
+                    LazyVGrid(
+                        columns: Array(repeating: GridItem(.flexible(), spacing: 12),
+                                       count: 4),
+                        spacing: 16
+                    ) {
+                        ForEach(store.quickDialBookmarks) { bookmark in
                             Button {
                                 store.load(input: bookmark.urlString)
                             } label: {
                                 VStack(spacing: 6) {
-                                    Image(systemName: "globe")
-                                        .font(.title3)
-                                        .frame(width: 52, height: 52)
+                                    Text(quickDialInitial(bookmark))
+                                        .font(.title3.bold())
+                                        .frame(width: 56, height: 56)
                                         .glassTileBackground()
                                     Text(bookmark.title)
                                         .font(.caption2)
                                         .lineLimit(1)
-                                        .frame(width: 64)
+                                        .frame(width: 72)
                                 }
                             }
                             .buttonStyle(.plain)
+                            .contextMenu {
+                                Button {
+                                    store.toggleQuickDial(bookmark)
+                                } label: {
+                                    Label("Remove from Quick Dial",
+                                          systemImage: "pin.slash")
+                                }
+                            }
                         }
                     }
-                    .padding(.horizontal)
+                    .padding(.horizontal, 24)
+                    }
+                    .frame(maxHeight: 360)
                 }
             }
             Spacer()
@@ -153,6 +210,12 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemGroupedBackground))
+    }
+
+    private func quickDialInitial(_ bookmark: Bookmark) -> String {
+        let host = URL(string: bookmark.urlString)?.host ?? bookmark.title
+        let cleaned = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        return String(cleaned.first ?? "S").uppercased()
     }
 
     // MARK: - Find in page (bottom, Safari-style)
@@ -251,17 +314,28 @@ struct ContentView: View {
         suggestionTask?.cancel()
         let query = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
-            suggestions = []
+            // Empty field: recent searches (never in private tabs).
+            if store.settings.showRecentSearches, tab?.isPrivate != true {
+                suggestions = store.recentSearches.prefix(8).map {
+                    Suggestion(kind: .recent, title: $0, subtitle: "",
+                               urlString: nil)
+                }
+            } else {
+                suggestions = []
+            }
             return
         }
         let local = localMatches(for: query)
         suggestions = local
-        // Remote suggestions only for search terms, never in private tabs,
-        // and only when the user left suggestions on.
+        // Remote suggestions only for search terms and only when the
+        // user left suggestions on. Private tabs use the private
+        // engine (Settings > Search) when one is set.
         guard store.settings.searchSuggestionsEnabled,
-              tab?.isPrivate != true,
               isSearchTerm(query) else { return }
-        let engine = store.settings.searchEngine
+        let engine = store.settings.engine(isPrivate: tab?.isPrivate == true)
+        if let host = engine.suggestionsURL(query)?.host {
+            store.warmDNS(host: host)
+        }
         suggestionTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled,
@@ -282,6 +356,10 @@ struct ContentView: View {
                 .prefix(8)
                 .map { Suggestion(kind: .search, title: $0, subtitle: "", urlString: nil) }
             suggestions = local + Array(remote)
+            if let top = remote.first {
+                store.preloadTopResult(term: top.title,
+                                       isPrivate: tab?.isPrivate == true)
+            }
         }
     }
 
@@ -399,7 +477,7 @@ struct ContentView: View {
                 Button {
                     showMenu = true
                 } label: {
-                    Image(systemName: "ellipsis")
+                    Image(systemName: "line.3.horizontal")
                         .font(.body.weight(.semibold))
                         .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
@@ -465,13 +543,8 @@ struct ContentView: View {
             Button {
                 showTabs = true
             } label: {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 7)
-                        .stroke(lineWidth: 1.8)
-                        .frame(width: 24, height: 24)
-                    Text("\(store.tabs.count)")
-                        .font(.caption2.bold())
-                }
+                Image(systemName: "square.on.square")
+                    .font(.body.weight(.medium))
                 .frame(width: 44, height: 44)
                 .glassCapsuleBackground()
             }
@@ -523,6 +596,9 @@ struct ContentView: View {
         addressText = tab?.urlString ?? ""
         editingAddress = true
         suggestions = []
+        if addressText.isEmpty {
+            updateSuggestions(for: "")
+        }
         DispatchQueue.main.async {
             addressFocused = true
             // Select the whole URL so typing replaces it, like Safari.
@@ -533,10 +609,10 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Menu sheet (all items visible, no scrolling)
+    // MARK: - Menu sheet (list rows, all visible, no scrolling)
 
     private var menuSheet: some View {
-        let items: [MenuItem] = [
+        var items: [MenuItem] = [
             MenuItem(title: "Share", icon: "square.and.arrow.up",
                      enabled: !(tab?.urlString.isEmpty ?? true)) {
                 showShare = true
@@ -547,40 +623,51 @@ struct ContentView: View {
                      enabled: !(tab?.urlString.isEmpty ?? true)) {
                 store.toggleBookmarkForSelected()
             },
+            MenuItem(title: "Add Page to…", icon: "plus.square.on.square",
+                     enabled: !(tab?.urlString.isEmpty ?? true)) {
+                showAddPageTo = true
+            },
             MenuItem(title: "Bookmarks", icon: "bookmark.fill") { showBookmarks = true },
             MenuItem(title: "History", icon: "clock") { showHistory = true },
             MenuItem(title: "Downloads", icon: "arrow.down.circle") { showDownloads = true },
             MenuItem(title: "Find in Page", icon: "magnifyingglass") { showFind = true },
             MenuItem(title: tab?.desktopMode == true ? "Mobile Site" : "Desktop Site",
                      icon: "desktopcomputer") { toggleDesktopMode() },
-            MenuItem(title: "Reload", icon: "arrow.clockwise",
-                     enabled: !(tab?.urlString.isEmpty ?? true)) {
-                store.selectedWebView?.reload()
-            },
-            MenuItem(title: "Forward", icon: "chevron.right",
-                     enabled: tab?.canGoForward ?? false) {
-                store.selectedWebView?.goForward()
-            },
             MenuItem(title: "Download Page", icon: "arrow.down.to.line",
                      enabled: !(tab?.urlString.isEmpty ?? true)) {
                 downloadCurrentPage()
             },
+        ]
+        if store.settings.autofillCards, !vault.cards.isEmpty,
+           !(tab?.urlString.isEmpty ?? true) {
+            items.append(MenuItem(title: "Fill Card", icon: "creditcard") {
+                showFillCard = true
+            })
+        }
+        if store.settings.autofillAddresses, !vault.addresses.isEmpty,
+           !(tab?.urlString.isEmpty ?? true) {
+            items.append(MenuItem(title: "Fill Address", icon: "person.text.rectangle") {
+                showFillAddress = true
+            })
+        }
+        items += [
             MenuItem(title: "Userscripts", icon: "curlybraces") { showUserscripts = true },
             MenuItem(title: "AI", icon: "sparkles") { showAI = true },
             MenuItem(title: "New Tab", icon: "plus") { store.addTab() },
             MenuItem(title: "New Private Tab", icon: "eyeglasses") {
-                store.addTab(private: true)
+                newPrivateTab()
             },
             MenuItem(title: "Settings", icon: "gearshape") { showSettings = true },
             MenuItem(title: "Close Tab", icon: "xmark") {
                 if let id = store.selectedTabID { store.closeTab(id) }
             },
         ]
-        return VStack(spacing: 14) {
+        return VStack(spacing: 0) {
             Capsule()
                 .fill(.tertiary)
                 .frame(width: 40, height: 5)
                 .padding(.top, 8)
+                .padding(.bottom, 10)
             if let tab, !tab.urlString.isEmpty {
                 VStack(spacing: 2) {
                     Text(tab.title.isEmpty ? displayDomain : tab.title)
@@ -592,11 +679,9 @@ struct ContentView: View {
                         .lineLimit(1)
                 }
                 .padding(.horizontal)
+                .padding(.bottom, 10)
             }
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4),
-                spacing: 14
-            ) {
+            VStack(spacing: 0) {
                 ForEach(items) { item in
                     Button {
                         showMenu = false
@@ -605,29 +690,31 @@ struct ContentView: View {
                             item.action()
                         }
                     } label: {
-                        VStack(spacing: 6) {
+                        HStack(spacing: 14) {
                             Image(systemName: item.icon)
-                                .font(.title3)
-                                .frame(width: 52, height: 52)
-                                .glassTileBackground()
+                                .font(.body)
+                                .frame(width: 26)
                             Text(LocalizedStringKey(item.title))
-                                .font(.caption2)
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                                .frame(height: 28, alignment: .top)
+                                .font(.body)
+                            Spacer()
                         }
-                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 20)
+                        .frame(height: 44)
+                        .contentShape(Rectangle())
                         .opacity(item.enabled ? 1 : 0.35)
                     }
                     .buttonStyle(.plain)
                     .disabled(!item.enabled)
+                    if item.id != items.last?.id {
+                        Divider().padding(.leading, 60)
+                    }
                 }
             }
-            .padding(.horizontal, 16)
             Spacer(minLength: 0)
         }
-        // Tall fixed detent: the whole grid fits without scrolling.
-        .presentationDetents([.height(560)])
+        // Tall fixed detent: every row fits without scrolling
+        // (17 rows x 44pt + header).
+        .presentationDetents([.height(820), .large])
         .presentationDragIndicator(.hidden)
     }
 
@@ -637,6 +724,166 @@ struct ContentView: View {
         var enabled: Bool = true
         let action: () -> Void
         var id: String { title + icon }
+    }
+
+    // MARK: - Add Page to…
+
+    private var addPageToSheet: some View {
+        NavigationStack {
+            List {
+                Button {
+                    showAddPageTo = false
+                    // iOS gives apps no API to pin a web page to the
+                    // Home Screen; the share sheet is the route.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        showShare = true
+                        store.showToast(String(localized: "Choose Add to Home Screen in the share sheet"))
+                    }
+                } label: {
+                    Label("Home Screen", systemImage: "house")
+                }
+                Button {
+                    store.addPageToQuickDial()
+                    showAddPageTo = false
+                } label: {
+                    Label("Quick Dial", systemImage: "square.grid.2x2")
+                }
+                Button {
+                    if !store.isBookmarked(tab?.urlString ?? "") {
+                        store.toggleBookmarkForSelected()
+                    } else {
+                        store.showToast(String(localized: "Bookmark added"))
+                    }
+                    showAddPageTo = false
+                } label: {
+                    Label("Bookmarks", systemImage: "bookmark")
+                }
+                Button {
+                    store.addPageToReadingList()
+                    showAddPageTo = false
+                } label: {
+                    Label("Reading List", systemImage: "eyeglasses")
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Add Page to…")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showAddPageTo = false }
+                }
+            }
+        }
+        .presentationDetents([.height(340)])
+    }
+
+    // MARK: - Fill card / address
+
+    private var fillCardSheet: some View {
+        NavigationStack {
+            List(vault.cards) { card in
+                Button {
+                    showFillCard = false
+                    fillCard(card)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "creditcard")
+                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(card.name.isEmpty
+                                 ? String(localized: "Card") : card.name)
+                            Text("•••• \(card.last4)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Fill Card")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showFillCard = false }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private var fillAddressSheet: some View {
+        NavigationStack {
+            List(vault.addresses) { address in
+                Button {
+                    showFillAddress = false
+                    fillAddress(address)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "person.text.rectangle")
+                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(address.name.isEmpty
+                                 ? String(localized: "Address") : address.name)
+                            Text([address.street, address.city]
+                                .filter { !$0.isEmpty }
+                                .joined(separator: ", "))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Fill Address")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showFillAddress = false }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func fillCard(_ card: PaymentCard) {
+        Task { @MainActor in
+            // Card details only leave the vault after Face ID.
+            guard await BiometricAuth.authenticate(
+                reason: String(localized: "Fill this card on the page"))
+            else { return }
+            store.selectedWebView?.evaluateJavaScript(
+                store.cardFillScript(card), completionHandler: nil)
+            store.showToast(String(localized: "Card filled"))
+        }
+    }
+
+    private func fillAddress(_ address: PostalAddress) {
+        store.selectedWebView?.evaluateJavaScript(
+            store.addressFillScript(address), completionHandler: nil)
+        store.showToast(String(localized: "Address filled"))
+    }
+
+    /// New private tab, gated by Face ID when the user asked for it.
+    private func newPrivateTab() {
+        guard store.settings.faceIDForPrivate else {
+            store.addTab(private: true)
+            return
+        }
+        Task { @MainActor in
+            if await BiometricAuth.authenticate(
+                reason: String(localized: "Open a private tab")) {
+                store.addTab(private: true)
+            }
+        }
+    }
+
+    private func permissionKindLabel(_ kind: String) -> String {
+        switch kind {
+        case "camera": return String(localized: "the camera")
+        case "microphone": return String(localized: "the microphone")
+        case "location": return String(localized: "your location")
+        case "notifications": return String(localized: "notifications")
+        default: return kind
+        }
     }
 
     // MARK: - Actions
@@ -704,7 +951,19 @@ struct TabsView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button("New Tab") { store.addTab(); dismiss() }
-                        Button("New Private Tab") { store.addTab(private: true); dismiss() }
+                        Button("New Private Tab") {
+                            dismiss()
+                            if store.settings.faceIDForPrivate {
+                                Task { @MainActor in
+                                    if await BiometricAuth.authenticate(
+                                        reason: String(localized: "Open a private tab")) {
+                                        store.addTab(private: true)
+                                    }
+                                }
+                            } else {
+                                store.addTab(private: true)
+                            }
+                        }
                     } label: {
                         Image(systemName: "plus")
                     }
@@ -751,12 +1010,12 @@ struct TabsView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            store.selectedTabID = tab.id
+            store.selectTab(tab.id)
             dismiss()
         }
         .contextMenu {
             Button {
-                store.selectedTabID = tab.id
+                store.selectTab(tab.id)
                 dismiss()
             } label: { Label("Open", systemImage: "arrow.up.forward.app") }
             if !tab.urlString.isEmpty {

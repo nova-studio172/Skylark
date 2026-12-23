@@ -51,9 +51,12 @@ native materials and grouped lists/forms on iOS 17–25.
   and forms) are stopped in-page, and tapped https links are re-issued as
   programmatic loads so iOS universal-link routing cannot hand them to an
   installed app
-- **Built-in ad blocking rules** (default on): bundled AdGuard-style rules
-  that auto-update when stale (base + mobile lists merged, domain rules
-  capped at 50,000; a custom update URL can be set in Settings). Layers,
+- **Content blocking** (default on, Based on AdGuard): category filter
+  lists (AdGuard Base + Mobile + EasyList, Tracking Protection + URL
+  Tracking, Annoyances, malicious-URL blocklist, language-specific lists)
+  merged and auto-updated when stale; domain rules capped at 50,000.
+  Diagnostics (rule counts, last update) show in Settings > Content
+  Blocking. Layers,
   extension-style, all injected at document start in every frame:
   - domain rules (`||domain^`) converted to a batched `WKContentRuleList`
   - **cosmetic filtering**: `##selector` / `domain##selector` rules
@@ -70,18 +73,33 @@ native materials and grouped lists/forms on iOS 17–25.
     remove-class, json-prune (incl. fetch/XHR variants); unsupported
     scriptlets are logged and ignored
 - **Userscripts**: name, host match, document-start/end injection
-- **AI panel**: bring your own OpenAI-compatible endpoint — set API base URL,
-  API key (stored in Keychain) and model in Settings; summarize the page,
-  ask about it, or translate the selection/page
-- **Import / export** (Settings > Import / Export, via Files):
-  - Bookmarks as Safari/Chrome/Firefox Netscape Bookmark HTML
-    (`<!DOCTYPE NETSCAPE-Bookmark-file-1>`, folders preserved as nested
-    `H3`/`DL`, `ADD_DATE` kept). On Mac Safari use
-    File > Export Bookmarks to get such a file; on iOS, share the HTML
-    file to Skylark via Files. Skylark's export imports back into
-    Safari/Chrome/Firefox the same way. Imports merge and dedupe by URL.
-  - Full backup as versioned JSON: bookmarks, history, userscripts and
-    settings. The AI API key is never included.
+- **AI panel**: bring your own OpenAI-compatible providers (Settings > AI
+  Model Services): multiple providers, each with base URL, multiple API
+  keys (Keychain, individually enable/disable), model check and connection
+  test; summarize the page, ask about it, or translate the selection/page
+- **Import / export** (Settings > History & Website Data, via Files):
+  Safari browsing-data format. Export produces
+  `Skylark 浏览器导出_yyyy-MM-dd.zip` (same-day duplicates get ` 2`, ` 3`…)
+  containing the selected `书签.html` (Netscape Bookmark HTML),
+  `历史记录.json` (Safari history schema with microsecond timestamps and
+  visit counts), `密码.csv` (`Title,URL,Username,Password,Notes,OTPAuth`)
+  and `付款卡.json` (Safari payment-cards schema). Exporting passwords or
+  cards requires Face ID; the file is unencrypted, like Safari's. Import
+  accepts a Safari ZIP (Chinese or English inner names) or the individual
+  files, merging and deduping. A versioned JSON backup (bookmarks, history,
+  userscripts, settings; never passwords/cards/API keys) is also supported.
+- **AutoFill vault**: saved passwords (offered on sign-in, filled on later
+  visits), credit cards and addresses, all in the Keychain; revealing or
+  filling a card requires Face ID
+- **Privacy**: per-site website permissions, pop-up blocking, content
+  blocking categories based on AdGuard (ads, privacy, security, search
+  ads/self-promotion, phishing/malware, language-specific lists), tracking
+  protection (tracker blocking, URL tracking-parameter stripping,
+  fingerprinting noise, hidden search queries, GPC/Do Not Track),
+  cross-site tracking prevention, optional Face ID for private browsing,
+  and secure DNS (DoH) — note iOS does not let apps replace the system
+  resolver for web pages, so DoH warms/checks names ahead of navigation
+  and suggestions while pages still resolve through the system
 
 ## Limitations (honest)
 

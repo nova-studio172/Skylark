@@ -16,6 +16,21 @@ enum BookmarkHTML {
     // MARK: Export
 
     static func export(_ bookmarks: [Bookmark]) -> String {
+        // Reading List items live in a "Reading List" folder in the
+        // Netscape format (as in Safari's export); an item that also
+        // has a folder keeps it as a subfolder, and parse() maps the
+        // folder back to the readingList flag on import.
+        let bookmarks = bookmarks.map { bookmark -> Bookmark in
+            guard bookmark.readingList == true else { return bookmark }
+            var copy = bookmark
+            if let folder = bookmark.folder, !folder.isEmpty,
+               folder != "Reading List", !folder.hasPrefix("Reading List/") {
+                copy.folder = "Reading List/" + folder
+            } else if (bookmark.folder ?? "").isEmpty {
+                copy.folder = "Reading List"
+            }
+            return copy
+        }
         var out = """
         <!DOCTYPE NETSCAPE-Bookmark-file-1>
         <!-- This is an automatically generated file.
@@ -139,8 +154,17 @@ enum BookmarkHTML {
                 guard let parsed = URL(string: url),
                       let scheme = parsed.scheme?.lowercased(),
                       ["http", "https", "ftp"].contains(scheme) else { return }
-                let folder = folderStack.filter { !$0.isEmpty }
+                var folder = folderStack.filter { !$0.isEmpty }
                     .joined(separator: "/")
+                // Safari's "Reading List" folder maps back to the flag.
+                var readingList: Bool? = nil
+                if folder == "Reading List" {
+                    readingList = true
+                    folder = ""
+                } else if folder.hasPrefix("Reading List/") {
+                    readingList = true
+                    folder = String(folder.dropFirst("Reading List/".count))
+                }
                 let date = attribute("ADD_DATE", in: attrs)
                     .flatMap { TimeInterval($0) }
                     .map { Date(timeIntervalSince1970: $0) }
@@ -148,7 +172,8 @@ enum BookmarkHTML {
                     title: text.isEmpty ? url : text,
                     urlString: url,
                     folder: folder.isEmpty ? nil : folder,
-                    dateAdded: date))
+                    dateAdded: date,
+                    readingList: readingList))
             default:
                 break
             }
@@ -218,7 +243,25 @@ struct ImportSummary {
     var bookmarksSkipped = 0
     var historyAdded = 0
     var userscriptsAdded = 0
+    var passwordsAdded = 0
+    var passwordsSkipped = 0
+    var cardsAdded = 0
+    var cardsSkipped = 0
     var settingsApplied = false
+
+    /// Fold another import step's counts into this summary (used by
+    /// SafariTransfer when one archive carries several kinds).
+    mutating func merge(_ other: ImportSummary) {
+        bookmarksAdded += other.bookmarksAdded
+        bookmarksSkipped += other.bookmarksSkipped
+        historyAdded += other.historyAdded
+        userscriptsAdded += other.userscriptsAdded
+        passwordsAdded += other.passwordsAdded
+        passwordsSkipped += other.passwordsSkipped
+        cardsAdded += other.cardsAdded
+        cardsSkipped += other.cardsSkipped
+        settingsApplied = settingsApplied || other.settingsApplied
+    }
 
     var message: String {
         var parts: [String] = []
@@ -230,6 +273,18 @@ struct ImportSummary {
         }
         if historyAdded > 0 {
             parts.append(String(localized: "History") + ": +\(historyAdded)")
+        }
+        if passwordsAdded > 0 || passwordsSkipped > 0 {
+            parts.append(String(localized: "Passwords") + ": +\(passwordsAdded)"
+                + (passwordsSkipped > 0
+                   ? " (" + String(localized: "skipped duplicates") + " \(passwordsSkipped))"
+                   : ""))
+        }
+        if cardsAdded > 0 || cardsSkipped > 0 {
+            parts.append(String(localized: "Payment Cards") + ": +\(cardsAdded)"
+                + (cardsSkipped > 0
+                   ? " (" + String(localized: "skipped duplicates") + " \(cardsSkipped))"
+                   : ""))
         }
         if userscriptsAdded > 0 {
             parts.append(String(localized: "Userscripts") + ": +\(userscriptsAdded)")
@@ -254,6 +309,13 @@ extension BrowserStore {
         for bookmark in imported {
             if seen.contains(bookmark.urlString) {
                 summary.bookmarksSkipped += 1
+                // A duplicate that arrives as a Reading List item
+                // still upgrades the existing bookmark's flag.
+                if bookmark.readingList == true,
+                   let index = bookmarks.firstIndex(where: { $0.urlString == bookmark.urlString }),
+                   bookmarks[index].readingList != true {
+                    bookmarks[index].readingList = true
+                }
             } else {
                 seen.insert(bookmark.urlString)
                 bookmarks.append(bookmark)

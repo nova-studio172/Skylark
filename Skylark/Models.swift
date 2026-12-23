@@ -11,6 +11,7 @@ struct BrowserTab: Identifiable, Equatable {
     var isLoading: Bool = false
     var canGoBack: Bool = false
     var canGoForward: Bool = false
+    var lastUsedAt: Date = Date()
 }
 
 struct Bookmark: Identifiable, Codable, Equatable {
@@ -21,6 +22,9 @@ struct Bookmark: Identifiable, Codable, Equatable {
     /// bookmarks persisted before folders existed still decode.
     var folder: String? = nil
     var dateAdded: Date? = nil
+    /// Shown on the start page quick dial. Ordinary bookmarks are not.
+    var quickDial: Bool? = nil
+    var readingList: Bool? = nil
 }
 
 struct HistoryEntry: Identifiable, Codable, Equatable {
@@ -28,6 +32,7 @@ struct HistoryEntry: Identifiable, Codable, Equatable {
     var title: String
     var urlString: String
     var date: Date
+    var visitCount: Int? = nil
 }
 
 struct DownloadItem: Identifiable, Codable, Equatable {
@@ -172,6 +177,33 @@ final class Settings: ObservableObject {
     @Published var aiModel: String { didSet { save() } }
     @Published var segmentedDownloadsEnabled: Bool { didSet { save() } }
     @Published var downloadConnections: Int { didSet { save() } }
+    @Published var privateSearchEngine: SearchEngine { didSet { save() } }
+    @Published var privateUsesSameEngine: Bool { didSet { save() } }
+    @Published var showRecentSearches: Bool { didSet { save() } }
+    @Published var preloadTopResult: Bool { didSet { save() } }
+    @Published var quickDialOnStart: Bool { didSet { save() } }
+    @Published var downloadLocation: String { didSet { save() } }
+    @Published var closeTabsAfter: String { didSet { save() } }
+    @Published var blockPopups: Bool { didSet { save() } }
+    @Published var blockSearchAds: Bool { didSet { save() } }
+    @Published var phishingProtection: Bool { didSet { save() } }
+    @Published var adCategoryEnabled: Bool { didSet { save() } }
+    @Published var privacyCategoryEnabled: Bool { didSet { save() } }
+    @Published var securityCategoryEnabled: Bool { didSet { save() } }
+    @Published var blockTrackers: Bool { didSet { save() } }
+    @Published var stripTrackingParams: Bool { didSet { save() } }
+    @Published var blockFingerprinting: Bool { didSet { save() } }
+    @Published var hideSearchQueries: Bool { didSet { save() } }
+    @Published var askNotToTrack: Bool { didSet { save() } }
+    @Published var languageFilters: [String] { didSet { save() } }
+    @Published var preventCrossSiteTracking: Bool { didSet { save() } }
+    @Published var faceIDForPrivate: Bool { didSet { save() } }
+    @Published var secureDNSMode: String { didSet { save() } }
+    @Published var secureDNSProvider: String { didSet { save() } }
+    @Published var doNotTrack: Bool { didSet { save() } }
+    @Published var autofillCards: Bool { didSet { save() } }
+    @Published var autofillAddresses: Bool { didSet { save() } }
+    @Published var savePasswords: Bool { didSet { save() } }
 
     private let defaults = UserDefaults.standard
     private var loading = true
@@ -191,6 +223,33 @@ final class Settings: ObservableObject {
         aiModel = defaults.string(forKey: "aiModel") ?? "gpt-4o-mini"
         segmentedDownloadsEnabled = defaults.object(forKey: "segmentedDownloadsEnabled") as? Bool ?? true
         downloadConnections = min(16, max(1, defaults.object(forKey: "downloadConnections") as? Int ?? 4))
+        privateSearchEngine = SearchEngine(rawValue: defaults.string(forKey: "privateSearchEngine") ?? "") ?? .duckduckgo
+        privateUsesSameEngine = defaults.object(forKey: "privateUsesSameEngine") as? Bool ?? true
+        showRecentSearches = defaults.object(forKey: "showRecentSearches") as? Bool ?? true
+        preloadTopResult = defaults.bool(forKey: "preloadTopResult")
+        quickDialOnStart = defaults.object(forKey: "quickDialOnStart") as? Bool ?? true
+        downloadLocation = defaults.string(forKey: "downloadLocation") ?? "downloads"
+        closeTabsAfter = defaults.string(forKey: "closeTabsAfter") ?? "manual"
+        blockPopups = defaults.object(forKey: "blockPopups") as? Bool ?? true
+        blockSearchAds = defaults.object(forKey: "blockSearchAds") as? Bool ?? true
+        phishingProtection = defaults.object(forKey: "phishingProtection") as? Bool ?? true
+        adCategoryEnabled = defaults.object(forKey: "adCategoryEnabled") as? Bool ?? true
+        privacyCategoryEnabled = defaults.object(forKey: "privacyCategoryEnabled") as? Bool ?? true
+        securityCategoryEnabled = defaults.object(forKey: "securityCategoryEnabled") as? Bool ?? true
+        blockTrackers = defaults.object(forKey: "blockTrackers") as? Bool ?? true
+        stripTrackingParams = defaults.object(forKey: "stripTrackingParams") as? Bool ?? true
+        blockFingerprinting = defaults.bool(forKey: "blockFingerprinting")
+        hideSearchQueries = defaults.bool(forKey: "hideSearchQueries")
+        askNotToTrack = defaults.bool(forKey: "askNotToTrack")
+        languageFilters = defaults.stringArray(forKey: "languageFilters") ?? []
+        preventCrossSiteTracking = defaults.object(forKey: "preventCrossSiteTracking") as? Bool ?? true
+        faceIDForPrivate = defaults.bool(forKey: "faceIDForPrivate")
+        secureDNSMode = defaults.string(forKey: "secureDNSMode") ?? "system"
+        secureDNSProvider = defaults.string(forKey: "secureDNSProvider") ?? "https://dns.adguard-dns.com/dns-query"
+        doNotTrack = defaults.bool(forKey: "doNotTrack")
+        autofillCards = defaults.object(forKey: "autofillCards") as? Bool ?? true
+        autofillAddresses = defaults.object(forKey: "autofillAddresses") as? Bool ?? true
+        savePasswords = defaults.object(forKey: "savePasswords") as? Bool ?? true
         loading = false
     }
 
@@ -209,6 +268,38 @@ final class Settings: ObservableObject {
         defaults.set(aiModel, forKey: "aiModel")
         defaults.set(segmentedDownloadsEnabled, forKey: "segmentedDownloadsEnabled")
         defaults.set(downloadConnections, forKey: "downloadConnections")
+        defaults.set(privateSearchEngine.rawValue, forKey: "privateSearchEngine")
+        defaults.set(privateUsesSameEngine, forKey: "privateUsesSameEngine")
+        defaults.set(showRecentSearches, forKey: "showRecentSearches")
+        defaults.set(preloadTopResult, forKey: "preloadTopResult")
+        defaults.set(quickDialOnStart, forKey: "quickDialOnStart")
+        defaults.set(downloadLocation, forKey: "downloadLocation")
+        defaults.set(closeTabsAfter, forKey: "closeTabsAfter")
+        defaults.set(blockPopups, forKey: "blockPopups")
+        defaults.set(blockSearchAds, forKey: "blockSearchAds")
+        defaults.set(phishingProtection, forKey: "phishingProtection")
+        defaults.set(adCategoryEnabled, forKey: "adCategoryEnabled")
+        defaults.set(privacyCategoryEnabled, forKey: "privacyCategoryEnabled")
+        defaults.set(securityCategoryEnabled, forKey: "securityCategoryEnabled")
+        defaults.set(blockTrackers, forKey: "blockTrackers")
+        defaults.set(stripTrackingParams, forKey: "stripTrackingParams")
+        defaults.set(blockFingerprinting, forKey: "blockFingerprinting")
+        defaults.set(hideSearchQueries, forKey: "hideSearchQueries")
+        defaults.set(askNotToTrack, forKey: "askNotToTrack")
+        defaults.set(languageFilters, forKey: "languageFilters")
+        defaults.set(preventCrossSiteTracking, forKey: "preventCrossSiteTracking")
+        defaults.set(faceIDForPrivate, forKey: "faceIDForPrivate")
+        defaults.set(secureDNSMode, forKey: "secureDNSMode")
+        defaults.set(secureDNSProvider, forKey: "secureDNSProvider")
+        defaults.set(doNotTrack, forKey: "doNotTrack")
+        defaults.set(autofillCards, forKey: "autofillCards")
+        defaults.set(autofillAddresses, forKey: "autofillAddresses")
+        defaults.set(savePasswords, forKey: "savePasswords")
+    }
+
+    /// Engine for a tab, honoring the private-browsing choice.
+    func engine(isPrivate: Bool) -> SearchEngine {
+        (isPrivate && !privateUsesSameEngine) ? privateSearchEngine : searchEngine
     }
 
     /// Backup snapshot of all settings. The AI API key is deliberately
@@ -228,6 +319,33 @@ final class Settings: ObservableObject {
         var aiModel: String
         var segmentedDownloadsEnabled: Bool?
         var downloadConnections: Int?
+        var privateSearchEngine: String?
+        var privateUsesSameEngine: Bool?
+        var showRecentSearches: Bool?
+        var preloadTopResult: Bool?
+        var quickDialOnStart: Bool?
+        var downloadLocation: String?
+        var closeTabsAfter: String?
+        var blockPopups: Bool?
+        var blockSearchAds: Bool?
+        var phishingProtection: Bool?
+        var adCategoryEnabled: Bool?
+        var privacyCategoryEnabled: Bool?
+        var securityCategoryEnabled: Bool?
+        var blockTrackers: Bool?
+        var stripTrackingParams: Bool?
+        var blockFingerprinting: Bool?
+        var hideSearchQueries: Bool?
+        var askNotToTrack: Bool?
+        var languageFilters: [String]?
+        var preventCrossSiteTracking: Bool?
+        var faceIDForPrivate: Bool?
+        var secureDNSMode: String?
+        var secureDNSProvider: String?
+        var doNotTrack: Bool?
+        var autofillCards: Bool?
+        var autofillAddresses: Bool?
+        var savePasswords: Bool?
     }
 
     var snapshot: Snapshot {
@@ -243,7 +361,34 @@ final class Settings: ObservableObject {
                  aiBaseURL: aiBaseURL,
                  aiModel: aiModel,
                  segmentedDownloadsEnabled: segmentedDownloadsEnabled,
-                 downloadConnections: downloadConnections)
+                 downloadConnections: downloadConnections,
+                 privateSearchEngine: privateSearchEngine.rawValue,
+                 privateUsesSameEngine: privateUsesSameEngine,
+                 showRecentSearches: showRecentSearches,
+                 preloadTopResult: preloadTopResult,
+                 quickDialOnStart: quickDialOnStart,
+                 downloadLocation: downloadLocation,
+                 closeTabsAfter: closeTabsAfter,
+                 blockPopups: blockPopups,
+                 blockSearchAds: blockSearchAds,
+                 phishingProtection: phishingProtection,
+                 adCategoryEnabled: adCategoryEnabled,
+                 privacyCategoryEnabled: privacyCategoryEnabled,
+                 securityCategoryEnabled: securityCategoryEnabled,
+                 blockTrackers: blockTrackers,
+                 stripTrackingParams: stripTrackingParams,
+                 blockFingerprinting: blockFingerprinting,
+                 hideSearchQueries: hideSearchQueries,
+                 askNotToTrack: askNotToTrack,
+                 languageFilters: languageFilters,
+                 preventCrossSiteTracking: preventCrossSiteTracking,
+                 faceIDForPrivate: faceIDForPrivate,
+                 secureDNSMode: secureDNSMode,
+                 secureDNSProvider: secureDNSProvider,
+                 doNotTrack: doNotTrack,
+                 autofillCards: autofillCards,
+                 autofillAddresses: autofillAddresses,
+                 savePasswords: savePasswords)
     }
 
     func apply(_ snapshot: Snapshot) {
@@ -262,6 +407,34 @@ final class Settings: ObservableObject {
         if let value = snapshot.downloadConnections {
             downloadConnections = min(16, max(1, value))
         }
+        if let value = snapshot.privateSearchEngine,
+           let engine = SearchEngine(rawValue: value) { privateSearchEngine = engine }
+        if let v = snapshot.privateUsesSameEngine { privateUsesSameEngine = v }
+        if let v = snapshot.showRecentSearches { showRecentSearches = v }
+        if let v = snapshot.preloadTopResult { preloadTopResult = v }
+        if let v = snapshot.quickDialOnStart { quickDialOnStart = v }
+        if let v = snapshot.downloadLocation { downloadLocation = v }
+        if let v = snapshot.closeTabsAfter { closeTabsAfter = v }
+        if let v = snapshot.blockPopups { blockPopups = v }
+        if let v = snapshot.blockSearchAds { blockSearchAds = v }
+        if let v = snapshot.phishingProtection { phishingProtection = v }
+        if let v = snapshot.adCategoryEnabled { adCategoryEnabled = v }
+        if let v = snapshot.privacyCategoryEnabled { privacyCategoryEnabled = v }
+        if let v = snapshot.securityCategoryEnabled { securityCategoryEnabled = v }
+        if let v = snapshot.blockTrackers { blockTrackers = v }
+        if let v = snapshot.stripTrackingParams { stripTrackingParams = v }
+        if let v = snapshot.blockFingerprinting { blockFingerprinting = v }
+        if let v = snapshot.hideSearchQueries { hideSearchQueries = v }
+        if let v = snapshot.askNotToTrack { askNotToTrack = v }
+        if let v = snapshot.languageFilters { languageFilters = v }
+        if let v = snapshot.preventCrossSiteTracking { preventCrossSiteTracking = v }
+        if let v = snapshot.faceIDForPrivate { faceIDForPrivate = v }
+        if let v = snapshot.secureDNSMode { secureDNSMode = v }
+        if let v = snapshot.secureDNSProvider { secureDNSProvider = v }
+        if let v = snapshot.doNotTrack { doNotTrack = v }
+        if let v = snapshot.autofillCards { autofillCards = v }
+        if let v = snapshot.autofillAddresses { autofillAddresses = v }
+        if let v = snapshot.savePasswords { savePasswords = v }
     }
 
     var effectiveUserAgent: String? {
@@ -274,7 +447,7 @@ final class Settings: ObservableObject {
 }
 
 enum Keychain {
-    private static let service = "com.nova-studio172.skylark"
+    static let service = "com.nova-studio172.skylark"
 
     static func set(_ value: String, for key: String) {
         let data = Data(value.utf8)
@@ -304,5 +477,35 @@ enum Keychain {
               let data = item as? Data,
               let string = String(data: data, encoding: .utf8) else { return "" }
         return string
+    }
+}
+
+extension Keychain {
+    static func setData(_ data: Data, for key: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key,
+        ]
+        SecItemDelete(query as CFDictionary)
+        guard !data.isEmpty else { return }
+        var add = query
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    static func getData(_ key: String) -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess
+        else { return nil }
+        return item as? Data
     }
 }

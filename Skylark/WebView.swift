@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import WebKit
 
@@ -75,6 +76,64 @@ enum WebViewConfigurator {
     })();
     """
 
+    /// WKWebView has no geolocation API. This override routes
+    /// navigator.geolocation through the native site-permission flow
+    /// (`skylarkPermission` handler); the native side answers via
+    /// `window.__skylarkGeoResult(id, ok, latitudeOrErrorCode, ...)`.
+    static let geolocationScript = #"""
+    (function() {
+      if (window.__skylarkGeolocation) return;
+      window.__skylarkGeolocation = true;
+      var callbacks = {};
+      var nextID = 1;
+      window.__skylarkGeoResult = function(id, ok, latitude, longitude, accuracy) {
+        var entry = callbacks[id];
+        if (!entry) return;
+        delete callbacks[id];
+        if (ok) {
+          entry.success({
+            coords: {
+              latitude: latitude, longitude: longitude, accuracy: accuracy,
+              altitude: null, altitudeAccuracy: null, heading: null, speed: null
+            },
+            timestamp: Date.now()
+          });
+        } else {
+          entry.error({
+            code: latitude, // native side passes the error code here
+            message: latitude === 1 ? 'User denied geolocation' : 'Position unavailable',
+            PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3
+          });
+        }
+      };
+      function request(success, error) {
+        var id = nextID++;
+        callbacks[id] = {
+          success: typeof success === 'function' ? success : function() {},
+          error: typeof error === 'function' ? error : function() {}
+        };
+        try {
+          window.webkit.messageHandlers.skylarkPermission.postMessage({
+            kind: 'geolocation', id: id, host: location.hostname.toLowerCase()
+          });
+        } catch (e) {
+          window.__skylarkGeoResult(id, false, 2, 0, 0);
+        }
+        return id;
+      }
+      try {
+        Object.defineProperty(navigator, 'geolocation', {
+          configurable: true,
+          value: {
+            getCurrentPosition: function(success, error) { request(success, error); },
+            watchPosition: function(success, error) { return request(success, error); },
+            clearWatch: function(id) { delete callbacks[id]; }
+          }
+        });
+      } catch (e) {}
+    })();
+    """#
+
     @MainActor
     static func makeWebView(tab: BrowserTab, store: BrowserStore) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -102,17 +161,31 @@ enum WebViewConfigurator {
 
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
+        // Message handlers: remove before re-adding so repeated apply()
+        // calls never stack duplicates or keep a stale store alive.
+        controller.removeScriptMessageHandler(forName: "skylarkAutofill")
+        controller.removeScriptMessageHandler(forName: "skylarkPermission")
+        let messageHandler = SkylarkScriptMessageHandler(store: store)
+        controller.add(messageHandler, name: "skylarkAutofill")
+        controller.add(messageHandler, name: "skylarkPermission")
+        // Every script runs in the page content world explicitly.
+        // WKUserScript's default (.defaultClient) is an isolated world:
+        // JSON.parse/fetch/XHR traps and navigator overrides installed
+        // there are invisible to page JS, which silently disabled the
+        // ad-pruning and privacy layers.
         if store.settings.disableWebRTC {
             controller.addUserScript(WKUserScript(
                 source: webRTCBlockScript,
                 injectionTime: .atDocumentStart,
-                forMainFrameOnly: false))
+                forMainFrameOnly: false,
+                in: .page))
         }
         if store.settings.blockAppRedirects {
             controller.addUserScript(WKUserScript(
                 source: appRedirectGuardScript,
                 injectionTime: .atDocumentStart,
-                forMainFrameOnly: false))
+                forMainFrameOnly: false,
+                in: .page))
         }
         if store.settings.adBlockEnabled {
             // Every frame: player/ad iframes need the same treatment.
@@ -120,26 +193,54 @@ enum WebViewConfigurator {
                 source: AdScripts.documentStartScript(
                     cosmetic: store.settings.cosmeticFilteringEnabled),
                 injectionTime: .atDocumentStart,
-                forMainFrameOnly: false))
+                forMainFrameOnly: false,
+                in: .page))
+        }
+        if let privacyScript = PrivacyScripts.documentStartScript(
+            settings: store.settings) {
+            controller.addUserScript(WKUserScript(
+                source: privacyScript,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: false,
+                in: .page))
+        }
+        controller.addUserScript(WKUserScript(
+            source: geolocationScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false,
+            in: .page))
+        if store.settings.savePasswords || store.settings.autofillCards
+            || store.settings.autofillAddresses {
+            controller.addUserScript(WKUserScript(
+                source: PrivacyScripts.autofillDetectionScript,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: false,
+                in: .page))
         }
         for script in store.userscripts where script.enabled {
             controller.addUserScript(WKUserScript(
                 source: wrappedUserscript(script),
                 injectionTime: script.runAtStart ? .atDocumentStart : .atDocumentEnd,
-                forMainFrameOnly: true))
+                forMainFrameOnly: true,
+                in: .page))
         }
 
         controller.removeAllContentRuleLists()
         let generation = nextApplyGeneration(for: webView)
-        if store.settings.adBlockEnabled {
-            if let ready = AdBlock.readyRuleList() {
+        // Full blocking list when content blocking is on; cookies-only
+        // list when only cross-site tracking prevention is on.
+        let blocking = store.settings.adBlockEnabled
+        if blocking || store.settings.preventCrossSiteTracking {
+            if let ready = AdBlock.readyRuleList(blocking: blocking) {
                 // Synchronous attach: covered before first navigation.
                 controller.add(ready)
             } else {
                 Task { @MainActor in
-                    guard let list = await AdBlock.compiledRuleList(),
+                    guard let list = await AdBlock.compiledRuleList(blocking: blocking),
                           applyGeneration(for: webView) == generation,
-                          store.settings.adBlockEnabled else { return }
+                          store.settings.adBlockEnabled == blocking,
+                          blocking || store.settings.preventCrossSiteTracking
+                    else { return }
                     controller.add(list)
                 }
             }
@@ -290,7 +391,18 @@ struct WebView: UIViewRepresentable {
             let isPrivate = store.tabs.first { $0.id == tabID }?.isPrivate ?? false
             // target=_blank / window.open: new tab, loaded programmatically
             // by the store, so it cannot escape to an app either.
+            // WKNavigationAction carries no user-gesture info, so popup
+            // blocking uses navigationType as the heuristic: a tapped
+            // target=_blank link is .linkActivated and opens a tab;
+            // window.open from page JS is .other and is dropped when
+            // blockPopups is on.
             if navigationAction.targetFrame == nil, scheme.hasPrefix("http") {
+                if store.settings.blockPopups,
+                   navigationAction.navigationType != .linkActivated {
+                    store.showToast(String(localized: "Blocked popup"))
+                    decisionHandler(.cancel)
+                    return
+                }
                 store.addTab(private: isPrivate, url: url)
                 decisionHandler(.cancel)
                 return
@@ -355,6 +467,11 @@ struct WebView: UIViewRepresentable {
             guard let store, let url = navigationAction.request.url else { return nil }
             let scheme = (url.scheme ?? "").lowercased()
             if scheme == "http" || scheme == "https" {
+                if store.settings.blockPopups,
+                   navigationAction.navigationType != .linkActivated {
+                    store.showToast(String(localized: "Blocked popup"))
+                    return nil
+                }
                 let isPrivate = store.tabs.first { $0.id == tabID }?.isPrivate ?? false
                 store.addTab(private: isPrivate, url: url)
             } else if !store.settings.blockAppRedirects,
@@ -362,6 +479,41 @@ struct WebView: UIViewRepresentable {
                 UIApplication.shared.open(url)
             }
             return nil
+        }
+
+        // MARK: - Site permissions (camera / microphone)
+
+        func webView(_ webView: WKWebView,
+                     requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                     initiatedByFrame frame: WKFrameInfo,
+                     type: WKMediaCaptureType,
+                     decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+            guard let store else {
+                decisionHandler(.deny)
+                return
+            }
+            let host = origin.host.isEmpty
+                ? (webView.url?.host ?? "") : origin.host
+            let kind: String
+            switch type {
+            case .camera: kind = "camera"
+            case .microphone: kind = "microphone"
+            case .cameraAndMicrophone: kind = "cameraAndMicrophone"
+            @unknown default: kind = "cameraAndMicrophone"
+            }
+            switch store.permissionDecision(host: host, kind: kind) {
+            case "allow":
+                decisionHandler(.grant)
+            case "deny":
+                decisionHandler(.deny)
+            default:
+                Task { @MainActor in
+                    let allowed = await store.requestPermission(host: host, kind: kind)
+                    store.recordPermission(host: host, kind: kind,
+                                           decision: allowed ? "allow" : "deny")
+                    decisionHandler(allowed ? .grant : .deny)
+                }
+            }
         }
 
         // MARK: - Long-press link actions (Safari-style)
@@ -451,7 +603,7 @@ struct WebView: UIViewRepresentable {
                   store.settings.cosmeticFilteringEnabled,
                   let host = webView.url?.host,
                   let script = AdScripts.hostScript(forHost: host) else { return }
-            webView.evaluateJavaScript(script) { _, _ in }
+            webView.evaluateJavaScript(script, in: nil, in: .page) { _, _ in }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -469,6 +621,15 @@ struct WebView: UIViewRepresentable {
                 store.recordHistory(title: webView.title ?? url.absoluteString,
                                     urlString: url.absoluteString,
                                     isPrivate: tab.isPrivate)
+            }
+            // Autofill: offer saved credentials/card/address for this
+            // host by evaluating the store-built fill script in the
+            // page world.
+            if store.settings.savePasswords || store.settings.autofillCards
+                || store.settings.autofillAddresses,
+               let host = webView.url?.host,
+               let fillScript = store.autofillScript(forHost: host) {
+                webView.evaluateJavaScript(fillScript, in: nil, in: .page) { _, _ in }
             }
         }
 
@@ -546,6 +707,132 @@ struct WebView: UIViewRepresentable {
             }
             DownloadManager.shared.finishExternal(id, failed: true)
             store?.showToast(String(localized: "Download failed") + ": \(error.localizedDescription)")
+        }
+    }
+}
+
+/// Script message handler for autofill detection (`skylarkAutofill`)
+/// and the geolocation permission override (`skylarkPermission`).
+/// Registered in WebViewConfigurator.apply; the user content controller
+/// retains it, and it holds the store weakly, so there is no cycle.
+/// Page JS can post to these handlers too, so the host is always taken
+/// from the web view's current URL, never trusted from the payload.
+@MainActor
+final class SkylarkScriptMessageHandler: NSObject, WKScriptMessageHandler,
+    CLLocationManagerDelegate {
+    private weak var store: BrowserStore?
+    private let locationManager = CLLocationManager()
+    private var pendingGeolocation: [(webView: WKWebView, id: Int)] = []
+
+    init(store: BrowserStore) {
+        self.store = store
+        super.init()
+        locationManager.delegate = self
+        locationManager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    }
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        guard let store,
+              var payload = message.body as? [String: Any] else { return }
+        let host = message.webView?.url?.host ?? ""
+        payload["host"] = host
+        switch message.name {
+        case "skylarkAutofill":
+            store.handleAutofillMessage(payload)
+        case "skylarkPermission":
+            guard (payload["kind"] as? String) == "geolocation",
+                  let id = (payload["id"] as? NSNumber)?.intValue,
+                  let webView = message.webView else { return }
+            handleGeolocation(host: host, id: id, webView: webView, store: store)
+        default:
+            break
+        }
+    }
+
+    private func handleGeolocation(host: String, id: Int,
+                                   webView: WKWebView, store: BrowserStore) {
+        switch store.permissionDecision(host: host, kind: "geolocation") {
+        case "allow":
+            requestLocation(webView: webView, id: id)
+        case "deny":
+            answerGeolocation(webView: webView, id: id, errorCode: 1)
+        default:
+            Task { @MainActor in
+                let allowed = await store.requestPermission(
+                    host: host, kind: "geolocation")
+                store.recordPermission(host: host, kind: "geolocation",
+                                       decision: allowed ? "allow" : "deny")
+                if allowed {
+                    requestLocation(webView: webView, id: id)
+                } else {
+                    answerGeolocation(webView: webView, id: id, errorCode: 1)
+                }
+            }
+        }
+    }
+
+    private func requestLocation(webView: WKWebView, id: Int) {
+        switch locationManager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            pendingGeolocation.append((webView, id))
+            locationManager.requestLocation()
+        case .notDetermined:
+            pendingGeolocation.append((webView, id))
+            locationManager.requestWhenInUseAuthorization()
+        default:
+            answerGeolocation(webView: webView, id: id, errorCode: 1)
+        }
+    }
+
+    private func answerGeolocation(webView: WKWebView, id: Int, errorCode: Int) {
+        webView.evaluateJavaScript(
+            "window.__skylarkGeoResult && window.__skylarkGeoResult(\(id), false, \(errorCode), 0, 0);",
+            in: nil, in: .page) { _, _ in }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard !pendingGeolocation.isEmpty else { return }
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            manager.requestLocation()
+        case .denied, .restricted:
+            let pending = pendingGeolocation
+            pendingGeolocation = []
+            for entry in pending {
+                answerGeolocation(webView: entry.webView, id: entry.id, errorCode: 1)
+            }
+        default:
+            break
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager,
+                         didUpdateLocations locations: [CLLocation]) {
+        let pending = pendingGeolocation
+        pendingGeolocation = []
+        guard let location = locations.last else {
+            for entry in pending {
+                answerGeolocation(webView: entry.webView, id: entry.id, errorCode: 2)
+            }
+            return
+        }
+        let latitude = location.coordinate.latitude
+        let longitude = location.coordinate.longitude
+        let accuracy = max(location.horizontalAccuracy, 0)
+        for entry in pending {
+            entry.webView.evaluateJavaScript(
+                "window.__skylarkGeoResult && window.__skylarkGeoResult(\(entry.id), true, \(latitude), \(longitude), \(accuracy));",
+                in: nil, in: .page) { _, _ in }
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager,
+                         didFailWithError error: Error) {
+        let pending = pendingGeolocation
+        pendingGeolocation = []
+        for entry in pending {
+            answerGeolocation(webView: entry.webView, id: entry.id, errorCode: 2)
         }
     }
 }

@@ -478,9 +478,36 @@ final class DownloadManager: NSObject {
 
     // MARK: - Files
 
+    /// Where finished downloads land, per Settings > Downloads >
+    /// Location ("downloadLocation" in UserDefaults):
+    /// - "private": Documents/Downloads inside the app sandbox.
+    /// - "downloads": Documents itself, so files show at the top
+    ///   level of Skylark's folder in the Files app — but only if the
+    ///   app enables file sharing (UIFileSharingEnabled /
+    ///   LSSupportsOpeningDocumentsInPlace in Info.plist); without
+    ///   those keys the folder stays app-private either way.
+    /// - "icloud": the iCloud ubiquity container's Documents/Downloads,
+    ///   visible in Files under iCloud Drive when the app has an
+    ///   iCloud container entitlement; falls back to "private" when
+    ///   no container is available (no entitlement / iCloud off).
     nonisolated static func downloadsFolder() -> URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let folder = docs.appendingPathComponent("Downloads", isDirectory: true)
+        let folder: URL
+        switch UserDefaults.standard.string(forKey: "downloadLocation") ?? "downloads" {
+        case "downloads":
+            folder = docs
+        case "icloud":
+            if let container = FileManager.default
+                .url(forUbiquityContainerIdentifier: nil) {
+                folder = container
+                    .appendingPathComponent("Documents", isDirectory: true)
+                    .appendingPathComponent("Downloads", isDirectory: true)
+            } else {
+                folder = docs.appendingPathComponent("Downloads", isDirectory: true)
+            }
+        default: // "private"
+            folder = docs.appendingPathComponent("Downloads", isDirectory: true)
+        }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
     }
