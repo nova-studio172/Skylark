@@ -295,49 +295,46 @@ struct ShareSheet: UIViewControllerRepresentable {
 
 struct UserscriptsView: View {
     @ObservedObject var store: BrowserStore
+    /// True when pushed from Settings (already inside a NavigationStack):
+    /// no nested stack and no Done button.
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var editing: Userscript?
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            content
+        } else {
+            NavigationStack {
+                content
+            }
+        }
+    }
+
+    private var content: some View {
             List {
-                ForEach(store.userscripts) { script in
-                    HStack {
-                        UserscriptIconView(iconURL: script.iconURL, size: 32)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(script.name.isEmpty ? String(localized: "Untitled Script") : script.name)
-                            if script.version != nil || script.author != nil {
-                                Text([script.version.map { "v\($0)" },
-                                      script.author]
-                                    .compactMap { $0 }
-                                    .joined(separator: " · "))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Text(script.match.isEmpty ? "*" : script.match)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Toggle("", isOn: Binding(
-                            get: { script.enabled },
-                            set: { value in
-                                var copy = script
-                                copy.enabled = value
-                                store.saveUserscript(copy)
-                            }))
-                            .labelsHidden()
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { editing = script }
-                    .swipeActions {
-                        Button(role: .destructive) {
-                            store.deleteUserscript(script)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
+                // Rows carry metadata only: diffing/rendering must
+                // never touch (or compare) the script code, which
+                // can be hundreds of KB per script.
+                ForEach(store.userscripts, id: \.id) { script in
+                    UserscriptRow(
+                        id: script.id,
+                        name: script.name,
+                        version: script.version,
+                        author: script.author,
+                        match: script.match,
+                        iconURL: script.iconURL,
+                        enabled: script.enabled,
+                        onToggle: { value in
+                            guard var copy = store.userscripts
+                                .first(where: { $0.id == script.id })
+                            else { return }
+                            copy.enabled = value
+                            store.saveUserscript(copy)
+                        },
+                        onTap: { editing = script },
+                        onDelete: { store.deleteUserscript(script) })
+                    .equatable()
                 }
             }
             .overlay {
@@ -348,8 +345,10 @@ struct UserscriptsView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Userscripts")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                if !embedded {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -362,6 +361,125 @@ struct UserscriptsView: View {
             .sheet(item: $editing) { script in
                 UserscriptEditor(store: store, script: script)
             }
+    }
+}
+
+/// Metadata-only list row. Equatable on small fields so SwiftUI
+/// skips re-rendering rows when unrelated store state changes;
+/// the code string is never part of a row.
+struct UserscriptRow: View, Equatable {
+    let id: UUID
+    let name: String
+    let version: String?
+    let author: String?
+    let match: String
+    let iconURL: String?
+    let enabled: Bool
+    let onToggle: (Bool) -> Void
+    let onTap: () -> Void
+    let onDelete: () -> Void
+
+    static func == (lhs: UserscriptRow, rhs: UserscriptRow) -> Bool {
+        lhs.id == rhs.id && lhs.name == rhs.name
+            && lhs.version == rhs.version && lhs.author == rhs.author
+            && lhs.match == rhs.match && lhs.iconURL == rhs.iconURL
+            && lhs.enabled == rhs.enabled
+    }
+
+    var body: some View {
+        HStack {
+            UserscriptIconView(iconURL: iconURL, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name.isEmpty
+                     ? String(localized: "Untitled Script") : name)
+                    .lineLimit(1)
+                if version != nil || author != nil {
+                    Text([version.map { "v\($0)" }, author]
+                        .compactMap { $0 }
+                        .joined(separator: " · "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Text(match.isEmpty ? "*" : match)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Toggle("", isOn: Binding(
+                get: { enabled },
+                set: { onToggle($0) }))
+                .labelsHidden()
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onTap() }
+        .swipeActions {
+            Button(role: .destructive) {
+                onDelete()
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+}
+
+/// Holds editor code outside SwiftUI state: keystrokes must not
+/// re-render the Form or re-encode the store. Read once on Save
+/// (persist itself is already debounced + background-encoded).
+final class UserscriptCodeBox: ObservableObject {
+    var code: String
+    @Published var loaded = false
+    init(code: String) { self.code = code }
+}
+
+/// UITextView code editor (TextKit, non-contiguous layout).
+/// SwiftUI TextEditor lays out the whole script synchronously,
+/// which froze sheet presentation and scrolling on large
+/// scripts. Text is assigned after presentation so the sheet
+/// animates in immediately; no syntax highlighting at any size.
+struct CodeEditorView: UIViewRepresentable {
+    @ObservedObject var box: UserscriptCodeBox
+
+    func makeUIView(context: Context) -> UITextView {
+        let textView = UITextView()
+        textView.backgroundColor = .clear
+        textView.font = .monospacedSystemFont(
+            ofSize: UIFont.preferredFont(
+                forTextStyle: .footnote).pointSize,
+            weight: .regular)
+        textView.textColor = .label
+        textView.autocapitalizationType = .none
+        textView.autocorrectionType = .no
+        textView.smartQuotesType = .no
+        textView.smartDashesType = .no
+        textView.smartInsertDeleteType = .no
+        textView.spellCheckingType = .no
+        textView.alwaysBounceVertical = true
+        // Only lay out the visible region of a huge script.
+        textView.layoutManager.allowsNonContiguousLayout = true
+        textView.delegate = context.coordinator
+        context.coordinator.box = box
+        // Defer the expensive text assignment until after the
+        // sheet has presented.
+        DispatchQueue.main.async { [weak textView] in
+            guard let textView, !box.loaded else { return }
+            textView.text = box.code
+            box.loaded = true
+        }
+        return textView
+    }
+
+    func updateUIView(_ textView: UITextView, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var box: UserscriptCodeBox?
+        func textViewDidChange(_ textView: UITextView) {
+            // Plain assignment only: no state publish, no save,
+            // no store encode per keystroke.
+            box?.code = textView.text
         }
     }
 }
@@ -369,31 +487,51 @@ struct UserscriptsView: View {
 struct UserscriptEditor: View {
     @ObservedObject var store: BrowserStore
     @Environment(\.dismiss) private var dismiss
-    @State var script: Userscript
+    private let original: Userscript
+    @State private var name: String
+    @State private var match: String
+    @State private var runAtStart: Bool
+    @State private var enabled: Bool
+    @StateObject private var codeBox: UserscriptCodeBox
+
+    init(store: BrowserStore, script: Userscript) {
+        self.store = store
+        self.original = script
+        _name = State(initialValue: script.name)
+        _match = State(initialValue: script.match)
+        _runAtStart = State(initialValue: script.runAtStart)
+        _enabled = State(initialValue: script.enabled)
+        _codeBox = StateObject(
+            wrappedValue: UserscriptCodeBox(code: script.code))
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Script") {
-                    TextField("Name", text: $script.name)
-                    TextField("Match (host contains, or *)", text: $script.match)
+                    TextField("Name", text: $name)
+                    TextField("Match (host contains, or *)", text: $match)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
-                    Picker("Run At", selection: $script.runAtStart) {
+                    Picker("Run At", selection: $runAtStart) {
                         Text("Document End").tag(false)
                         Text("Document Start").tag(true)
                     }
-                    Toggle("Enabled", isOn: $script.enabled)
+                    Toggle("Enabled", isOn: $enabled)
                 }
                 Section("Code") {
-                    TextEditor(text: $script.code)
-                        .font(.system(.footnote, design: .monospaced))
-                        .frame(minHeight: 220)
-                        .autocapitalization(.none)
-                        .autocorrectionDisabled()
+                    ZStack {
+                        CodeEditorView(box: codeBox)
+                            .frame(minHeight: 320)
+                        if !codeBox.loaded {
+                            ProgressView()
+                        }
+                    }
+                    .listRowInsets(EdgeInsets())
                 }
             }
-            .navigationTitle(script.name.isEmpty ? String(localized: "New Script") : script.name)
+            .navigationTitle(name.isEmpty
+                ? String(localized: "New Script") : name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -401,9 +539,16 @@ struct UserscriptEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
+                        var script = original
+                        script.name = name
+                        script.match = match
+                        script.runAtStart = runAtStart
+                        script.enabled = enabled
+                        script.code = codeBox.code
                         store.saveUserscript(script)
                         dismiss()
                     }
+                    .disabled(!codeBox.loaded)
                 }
             }
         }
@@ -419,10 +564,7 @@ struct UserscriptIconView: View {
     var body: some View {
         Group {
             if let iconURL, iconURL.hasPrefix("data:"),
-               let comma = iconURL.firstIndex(of: ","),
-               let data = Data(base64Encoded:
-                   String(iconURL[iconURL.index(after: comma)...])),
-               let image = UIImage(data: data) {
+               let image = Self.cachedDataImage(iconURL) {
                 Image(uiImage: image).resizable().scaledToFit()
             } else if let iconURL,
                       let url = URL(string: iconURL),
@@ -440,6 +582,21 @@ struct UserscriptIconView: View {
         .clipShape(RoundedRectangle(cornerRadius: size * 0.22))
     }
 
+    private static let imageCache = NSCache<NSString, UIImage>()
+
+    /// Decode a data: URI icon once; list rows re-render often
+    /// and base64-decoding on every pass made the list stutter.
+    private static func cachedDataImage(_ iconURL: String) -> UIImage? {
+        let key = "\(iconURL.count)-\(iconURL.hashValue)" as NSString
+        if let cached = imageCache.object(forKey: key) { return cached }
+        guard let comma = iconURL.firstIndex(of: ","),
+              let data = Data(base64Encoded:
+                  String(iconURL[iconURL.index(after: comma)...])),
+              let image = UIImage(data: data) else { return nil }
+        imageCache.setObject(image, forKey: key)
+        return image
+    }
+
     private var placeholder: some View {
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.22)
@@ -448,6 +605,47 @@ struct UserscriptIconView: View {
                 .font(.system(size: size * 0.45))
                 .foregroundStyle(Color.accentColor)
         }
+    }
+}
+
+/// Read-only source viewer. UITextView (TextKit) handles
+/// multi-hundred-KB scripts and very long lines that SwiftUI
+/// Text cannot lay out; selectable, monospaced, primary color,
+/// wraps to the sheet width.
+struct SourceCodeView: UIViewRepresentable {
+    let code: String
+
+    func makeUIView(context: Context) -> UITextView {
+        let textView = UITextView()
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.backgroundColor = .clear
+        textView.font = .monospacedSystemFont(
+            ofSize: UIFont.preferredFont(
+                forTextStyle: .caption1).pointSize,
+            weight: .regular)
+        textView.textColor = .label
+        textView.textContainerInset = UIEdgeInsets(
+            top: 12, left: 12, bottom: 12, right: 12)
+        textView.alwaysBounceVertical = true
+        textView.text = code
+        context.coordinator.code = code
+        return textView
+    }
+
+    func updateUIView(_ textView: UITextView, context: Context) {
+        // Setting .text on a huge string is expensive and resets
+        // scroll/selection; only do it when the script changes.
+        guard context.coordinator.code != code else { return }
+        context.coordinator.code = code
+        textView.text = code
+        textView.setContentOffset(.zero, animated: false)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator {
+        var code: String?
     }
 }
 
@@ -488,26 +686,28 @@ struct UserscriptInstallSheet: View {
             if tab == 0 {
                 overview
             } else {
-                ScrollView([.vertical, .horizontal]) {
-                    Text(script.code)
-                        .font(.system(.caption, design: .monospaced))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                }
+                // UIKit-backed: a SwiftUI Text of a whole script
+                // (often hundreds of KB, sometimes one minified
+                // line) inside a two-axis ScrollView lays out to
+                // nothing on device — the tab rendered blank.
+                SourceCodeView(code: script.code)
             }
 
-            HStack(spacing: 12) {
-                Button("Cancel") {
-                    store.cancelPendingUserscriptInstall()
-                }
-                .buttonStyle(.bordered)
-                .frame(maxWidth: .infinity)
-                Button("Install") {
+            VStack(spacing: 12) {
+                Button {
                     store.installPendingUserscript()
+                } label: {
+                    Text("Install")
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .frame(maxWidth: .infinity)
+                Button {
+                    store.cancelPendingUserscriptInstall()
+                } label: {
+                    Text("Cancel")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
             }
             .controlSize(.large)
             .padding()

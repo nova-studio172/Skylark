@@ -3540,6 +3540,26 @@
           }
         }
       }
+    },
+    "Private Browsing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无痕浏览"
+          }
+        }
+      }
+    },
+    "Start Page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起始页"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -405,6 +405,10 @@ struct ContentView: View {
                                      urlString: bookmark.urlString))
             if result.count >= 5 { return result }
         }
+        // History/recent matches obey 显示最近搜索 (and never appear
+        // in private tabs); bookmarks and remote suggestions don't.
+        guard store.settings.showRecentSearches, tab?.isPrivate != true
+        else { return result }
         for entry in store.history
         where entry.title.localizedCaseInsensitiveContains(query)
             || entry.urlString.localizedCaseInsensitiveContains(query) {
@@ -780,11 +784,6 @@ struct ContentView: View {
                         showFind = true
                     }
                     pageZoomRow
-                    menuRow("Notify Me", icon: "bell.badge") {
-                        if let host {
-                            store.requestSiteNotifications(host: host)
-                        }
-                    }
                     menuRow(blockingOn
                                 ? "Turn Off Content Blockers"
                                 : "Turn On Content Blockers",
@@ -847,9 +846,6 @@ struct ContentView: View {
             }
             Section {
                 menuRow("New Tab", icon: "plus") { store.addTab() }
-                menuRow("New Private Tab", icon: "eyeglasses") {
-                    newPrivateTab()
-                }
                 menuRow("Settings", icon: "gearshape") {
                     showSettings = true
                 }
@@ -884,7 +880,7 @@ struct ContentView: View {
         let screenHeight = UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }
             .first ?? 800
-        var rows = 8 // Bookmarks/History/Downloads/Userscripts + last group
+        var rows = 7 // Bookmarks/History/Downloads/Userscripts + last group
         if hasPage {
             rows += 14 // page group (9) + Desktop/Website/Download/AI + 1
             if showAddBookmarkTo { rows += 3 }
@@ -1079,20 +1075,6 @@ struct ContentView: View {
         store.showToast(String(localized: "Address filled"))
     }
 
-    /// New private tab, gated by Face ID when the user asked for it.
-    private func newPrivateTab() {
-        guard store.settings.faceIDForPrivate else {
-            store.addTab(private: true)
-            return
-        }
-        Task { @MainActor in
-            if await BiometricAuth.authenticate(
-                reason: String(localized: "Open a private tab")) {
-                store.addTab(private: true)
-            }
-        }
-    }
-
     private func permissionKindLabel(_ kind: String) -> String {
         switch kind {
         case "camera": return String(localized: "the camera")
@@ -1163,48 +1145,123 @@ struct ContentView: View {
 struct TabsView: View {
     @ObservedObject var store: BrowserStore
     @Environment(\.dismiss) private var dismiss
+    /// Safari tab-group segment: private group vs the normal
+    /// (Start Page) group. Starts on the selected tab's group.
+    @State private var showingPrivate: Bool
+    @State private var privateUnlocked = false
+
+    init(store: BrowserStore) {
+        self.store = store
+        _showingPrivate = State(
+            initialValue: store.selectedTab?.isPrivate ?? false)
+    }
 
     private let columns = [GridItem(.flexible(), spacing: 14),
                            GridItem(.flexible(), spacing: 14)]
 
+    private var visibleTabs: [BrowserTab] {
+        store.tabs.filter { $0.isPrivate == showingPrivate }
+    }
+
     var body: some View {
-        NavigationStack {
+        ZStack(alignment: .bottom) {
             ScrollView {
-                LazyVGrid(columns: columns, spacing: 14) {
-                    ForEach(store.tabs) { tab in
-                        tabCard(tab)
-                    }
-                }
-                .padding(16)
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Tabs")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button("New Tab") { store.addTab(); dismiss() }
-                        Button("New Private Tab") {
-                            dismiss()
-                            if store.settings.faceIDForPrivate {
-                                Task { @MainActor in
-                                    if await BiometricAuth.authenticate(
-                                        reason: String(localized: "Open a private tab")) {
-                                        store.addTab(private: true)
-                                    }
-                                }
-                            } else {
-                                store.addTab(private: true)
-                            }
+                if visibleTabs.isEmpty {
+                    ContentUnavailableView(
+                        LocalizedStringKey(showingPrivate
+                            ? "Private Browsing" : "Start Page"),
+                        systemImage: showingPrivate
+                            ? "eyeglasses" : "square.on.square")
+                        .padding(.top, 120)
+                } else {
+                    LazyVGrid(columns: columns, spacing: 14) {
+                        ForEach(visibleTabs) { tab in
+                            tabCard(tab)
                         }
-                    } label: {
-                        Image(systemName: "plus")
                     }
+                    .padding(16)
+                    .padding(.bottom, 84)
                 }
             }
+            bottomBar
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    /// Safari tab-overview bottom bar: + circle, center capsule
+    /// segment (Private Browsing | Start Page), blue check circle.
+    private var bottomBar: some View {
+        HStack(spacing: 14) {
+            Button {
+                addTabInCurrentGroup()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 52, height: 52)
+            }
+            .glassButtonStyle()
+            .background(.ultraThinMaterial, in: Circle())
+            .accessibilityLabel("New Tab")
+
+            Picker("Tabs", selection: $showingPrivate) {
+                Text("Private Browsing").tag(true)
+                Text("Start Page").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 300)
+            .onChange(of: showingPrivate) { _, isPrivate in
+                if isPrivate { unlockPrivateIfNeeded() }
+            }
+
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "checkmark")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                    .background(Color.accentColor, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Done")
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 12)
+    }
+
+    private func unlockPrivateIfNeeded() {
+        guard store.settings.faceIDForPrivate, !privateUnlocked else {
+            privateUnlocked = true
+            return
+        }
+        Task { @MainActor in
+            if await BiometricAuth.authenticate(
+                reason: String(localized: "Open a private tab")) {
+                privateUnlocked = true
+            } else {
+                showingPrivate = false
+            }
+        }
+    }
+
+    private func addTabInCurrentGroup() {
+        guard showingPrivate else {
+            store.addTab()
+            dismiss()
+            return
+        }
+        if store.settings.faceIDForPrivate, !privateUnlocked {
+            Task { @MainActor in
+                if await BiometricAuth.authenticate(
+                    reason: String(localized: "Open a private tab")) {
+                    privateUnlocked = true
+                    store.addTab(private: true)
+                    dismiss()
+                }
+            }
+        } else {
+            store.addTab(private: true)
+            dismiss()
         }
     }
 

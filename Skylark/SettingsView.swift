@@ -76,6 +76,16 @@ struct SettingsView: View {
                     } label: {
                         Label("Downloads", systemImage: "arrow.down.circle")
                     }
+                    NavigationLink {
+                        UserscriptsView(store: store, embedded: true)
+                    } label: {
+                        HStack {
+                            Label("Userscripts", systemImage: "curlybraces")
+                            Spacer()
+                            Text("\(store.userscripts.count)")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     Picker(selection: $settings.closeTabsAfter) {
                         Text("Manually").tag("manual")
                         Text("After One Day").tag("day")
@@ -216,8 +226,8 @@ struct SettingsView: View {
                 ExportSuccessSheet(filename: exportFilename)
             }
             .fileImporter(isPresented: $importingData,
-                          allowedContentTypes: [.zip, .html, .commaSeparatedText,
-                                                .json, .plainText]) { result in
+                          allowedContentTypes: Self.importContentTypes,
+                          allowsMultipleSelection: true) { result in
                 handleImport(result)
             }
             .fileExporter(isPresented: $exportingFile,
@@ -260,19 +270,57 @@ struct SettingsView: View {
         }
     }
 
-    private func handleImport(_ result: Result<URL, Error>) {
+    /// Safari exports arrive with inconsistent UTIs (a .zip saved by
+    /// another browser may not resolve to public.zip-archive), which
+    /// left files unselectable and 打开 greyed out. Accept broadly —
+    /// including .data/.item and extension-derived types — and let
+    /// SafariTransfer validate/sniff the actual content.
+    static var importContentTypes: [UTType] {
+        var types: [UTType] = [.zip, .archive, .json, .html,
+                               .commaSeparatedText, .plainText, .text,
+                               .data, .item]
+        for ext in ["zip", "json", "html", "htm", "csv", "txt"] {
+            if let type = UTType(filenameExtension: ext),
+               !types.contains(type) {
+                types.append(type)
+            }
+        }
+        return types
+    }
+
+    private func handleImport(_ result: Result<[URL], Error>) {
         switch result {
-        case .success(let url):
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            do {
-                let data = try Data(contentsOf: url)
-                let summary = try SafariTransfer.importData(
-                    data, filename: url.lastPathComponent, into: store)
-                dataStatus = summary.message
-                store.showToast(summary.message)
-            } catch {
-                dataStatus = error.localizedDescription
+        case .success(let urls):
+            var messages: [String] = []
+            var failures: [String] = []
+            for url in urls {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    // Coordinate the read so iCloud files that are not
+                    // downloaded yet get materialized first.
+                    var readError: NSError?
+                    var data: Data?
+                    NSFileCoordinator().coordinate(
+                        readingItemAt: url, options: [],
+                        error: &readError) { coordinatedURL in
+                        data = try? Data(contentsOf: coordinatedURL)
+                    }
+                    if let readError { throw readError }
+                    guard let data else {
+                        throw DataTransferError.unreadableFile
+                    }
+                    let summary = try SafariTransfer.importData(
+                        data, filename: url.lastPathComponent, into: store)
+                    messages.append(summary.message)
+                } catch {
+                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                }
+            }
+            let status = (messages + failures).joined(separator: "\n")
+            if !status.isEmpty {
+                dataStatus = status
+                store.showToast(messages.first ?? status)
             }
         case .failure(let error):
             if (error as NSError).code != NSUserCancelledError {
