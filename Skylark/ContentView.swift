@@ -1198,9 +1198,9 @@ struct TabsView: View {
                 Image(systemName: "plus")
                     .font(.body.weight(.semibold))
                     .frame(width: 52, height: 52)
+                    .background(.ultraThinMaterial, in: Circle())
             }
-            .glassButtonStyle()
-            .background(.ultraThinMaterial, in: Circle())
+            .buttonStyle(.plain)
             .accessibilityLabel("New Tab")
 
             Picker("Tabs", selection: $showingPrivate) {
@@ -1208,7 +1208,8 @@ struct TabsView: View {
                 Text("Start Page").tag(false)
             }
             .pickerStyle(.segmented)
-            .frame(maxWidth: 300)
+            .controlSize(.large)
+            .frame(maxWidth: 300, minHeight: 48)
             .onChange(of: showingPrivate) { _, isPrivate in
                 if isPrivate { unlockPrivateIfNeeded() }
             }
