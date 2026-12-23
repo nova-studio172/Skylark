@@ -898,6 +898,12 @@ struct WebView: UIViewRepresentable {
                             // would flip the tab to the start page
                             // and unmount the loading web view.
                             if let url = view.url {
+                                // New host: drop the old site's
+                                // favicon until the new page's is
+                                // captured on navigation finish.
+                                if URL(string: $0.urlString)?.host != url.host {
+                                    $0.faviconURLString = nil
+                                }
                                 $0.urlString = url.absoluteString
                             }
                             $0.canGoBack = view.canGoBack
@@ -1264,6 +1270,9 @@ struct WebView: UIViewRepresentable {
                                     urlString: url.absoluteString,
                                     isPrivate: tab.isPrivate)
             }
+            // Tab-overview preview + favicon for this page.
+            store.captureTabSnapshot(for: tabID, afterDelay: true)
+            captureFavicon(webView)
             // Autofill: offer saved credentials/card/address for this
             // host by evaluating the store-built fill script in the
             // page world.
@@ -1272,6 +1281,29 @@ struct WebView: UIViewRepresentable {
                let host = webView.url?.host,
                let fillScript = store.autofillScript(forHost: host) {
                 webView.evaluateJavaScript(fillScript, in: nil, in: .page) { _ in }
+            }
+        }
+
+        /// Read the page-declared favicon (link rel=icon) for the
+        /// tab overview; the card falls back to /favicon.ico when
+        /// the page declares none.
+        private func captureFavicon(_ webView: WKWebView) {
+            let pageURL = webView.url
+            webView.evaluateJavaScript(
+                "(() => { const l = document.querySelector("
+                + "'link[rel~="icon"],link[rel="shortcut icon"],"
+                + "link[rel="apple-touch-icon"]');"
+                + " return l ? l.href : ''; })()",
+                in: nil, in: .page) { [weak self] result in
+                guard let self,
+                      case .success(let value) = result,
+                      let href = value as? String, !href.isEmpty,
+                      // Ignore a late answer from a previous page.
+                      self.store?.webViews[self.tabID]?.url == pageURL
+                else { return }
+                self.store?.updateTab(self.tabID) {
+                    $0.faviconURLString = href
+                }
             }
         }
 

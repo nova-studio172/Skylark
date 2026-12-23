@@ -76,6 +76,11 @@ final class BrowserStore: ObservableObject {
     /// ContentView decides start page vs web view from this, so
     /// consuming a pending load must re-render it.
     @Published var pendingLoads: [UUID: URL] = [:]
+    /// Page preview thumbnails for the tab overview, keyed by tab.
+    /// In-memory only (never persisted, private tabs included);
+    /// refreshed on navigation finish and when the overview opens.
+    @Published private(set) var tabSnapshots: [UUID: UIImage] = [:]
+    private var snapshotCapturesInFlight: Set<UUID> = []
 
     let settings = Settings()
     private(set) var webViews: [UUID: WKWebView] = [:]
@@ -214,6 +219,7 @@ final class BrowserStore: ObservableObject {
         webViews[id] = nil
         popupCoordinators[id] = nil
         pendingLoads[id] = nil
+        tabSnapshots[id] = nil
         tabs.removeAll { $0.id == id }
         if selectedTabID == id {
             selectedTabID = tabs.last?.id
@@ -242,6 +248,7 @@ final class BrowserStore: ObservableObject {
             webViews[tab.id] = nil
             popupCoordinators[tab.id] = nil
             pendingLoads[tab.id] = nil
+            tabSnapshots[tab.id] = nil
         }
         let staleIDs = Set(stale.map(\.id))
         tabs.removeAll { staleIDs.contains($0.id) }
@@ -258,6 +265,56 @@ final class BrowserStore: ObservableObject {
     func updateTab(_ id: UUID, _ mutate: (inout BrowserTab) -> Void) {
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         mutate(&tabs[index])
+    }
+
+    /// Refresh every tab's preview. Called when the tab overview
+    /// opens; the selected tab's web view is still in the hierarchy
+    /// behind the sheet, and background tabs keep their last
+    /// rendered content, so takeSnapshot works for both. Tabs on
+    /// the start page have no web view and keep the placeholder.
+    func refreshTabSnapshots() {
+        for tab in tabs {
+            captureTabSnapshot(for: tab.id)
+        }
+    }
+
+    /// Capture the top of the page as the tab's preview thumbnail.
+    /// The snapshot rect is cropped to the overview card's aspect
+    /// ratio (width / height = 0.95, like Safari) so the card can
+    /// fill without cropping the page header away. `afterDelay`
+    /// gives the page a beat to paint after navigation finish.
+    func captureTabSnapshot(for tabID: UUID, afterDelay: Bool = false) {
+        guard !snapshotCapturesInFlight.contains(tabID),
+              let tab = tabs.first(where: { $0.id == tabID }),
+              !tab.urlString.isEmpty,
+              let webView = webViews[tabID],
+              let expectedURL = webView.url,
+              webView.bounds.width > 0, webView.bounds.height > 0
+        else { return }
+        snapshotCapturesInFlight.insert(tabID)
+        Task { @MainActor [weak self] in
+            defer { self?.snapshotCapturesInFlight.remove(tabID) }
+            if afterDelay {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+            }
+            guard let self,
+                  self.tabs.contains(where: { $0.id == tabID }),
+                  self.webViews[tabID] === webView,
+                  webView.url == expectedURL else { return }
+            let configuration = WKSnapshotConfiguration()
+            let width = webView.bounds.width
+            configuration.rect = CGRect(
+                x: 0, y: 0, width: width,
+                height: min(webView.bounds.height, width / 0.95))
+            configuration.snapshotWidth = 420
+            configuration.afterScreenUpdates = false
+            guard let image = try? await webView.takeSnapshot(
+                configuration: configuration),
+                  self.tabs.contains(where: { $0.id == tabID }),
+                  self.webViews[tabID] === webView,
+                  webView.url == expectedURL else { return }
+            self.tabSnapshots[tabID] = image
+        }
     }
 
     // MARK: - Navigation

@@ -5,6 +5,10 @@ struct BrowserTab: Identifiable, Equatable {
     let id = UUID()
     var urlString: String = ""
     var title: String = ""
+    /// Page-declared favicon (link rel=icon), captured on
+    /// navigation finish for the tab overview. Nil falls back to
+    /// /favicon.ico on the host.
+    var faviconURLString: String? = nil
     var isPrivate: Bool = false
     var desktopMode: Bool = false
     /// Per-tab page zoom (1 = 100%), applied to the tab's

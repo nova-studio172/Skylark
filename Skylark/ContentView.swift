@@ -537,12 +537,13 @@ struct ContentView: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text("More"))
-                // Safari page menu: native popover anchored to this
-                // button at the bottom bar, compact on iPhone too
-                // (not adapted into a sheet).
-                .popover(isPresented: $showMenu, arrowEdge: nil) {
-                    pageMenu
-                        .presentationCompactAdaptation(.popover)
+                // Safari page menu: UIKit popover anchored to this
+                // button with NO arrow (SwiftUI's arrowEdge: nil
+                // still draws the tail on iPhone).
+                .background {
+                    ArrowlessPopoverPresenter(isPresented: $showMenu) {
+                        pageMenu
+                    }
                 }
                 .onChange(of: showMenu) { _, isPresented in
                     if !isPresented { menuDismissedAt = Date() }
@@ -873,7 +874,7 @@ struct ContentView: View {
         let screenWidth = UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.screen.bounds.width }
             .first ?? 390
-        return min(330, screenWidth - 24)
+        return min(280, screenWidth - 24)
     }
 
     private func menuHeight(hasPage: Bool) -> CGFloat {
@@ -1156,8 +1157,8 @@ struct TabsView: View {
             initialValue: store.selectedTab?.isPrivate ?? false)
     }
 
-    private let columns = [GridItem(.flexible(), spacing: 14),
-                           GridItem(.flexible(), spacing: 14)]
+    private let columns = [GridItem(.flexible(), spacing: 18),
+                           GridItem(.flexible(), spacing: 18)]
 
     private var visibleTabs: [BrowserTab] {
         store.tabs.filter { $0.isPrivate == showingPrivate }
@@ -1173,19 +1174,36 @@ struct TabsView: View {
                         systemImage: showingPrivate
                             ? "eyeglasses" : "square.on.square")
                         .padding(.top, 120)
+                } else if visibleTabs.count == 1, let tab = visibleTabs.first {
+                    // Safari: a lone tab sits horizontally centered
+                    // near the top, scaled up from grid size (not
+                    // vertically centered).
+                    HStack {
+                        Spacer(minLength: 0)
+                        tabCard(tab)
+                            .containerRelativeFrame(.horizontal) { length, _ in
+                                length * 0.66
+                            }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, 28)
+                    .padding(.bottom, 84)
                 } else {
-                    LazyVGrid(columns: columns, spacing: 14) {
+                    LazyVGrid(columns: columns, spacing: 20) {
                         ForEach(visibleTabs) { tab in
                             tabCard(tab)
                         }
                     }
-                    .padding(16)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 20)
                     .padding(.bottom, 84)
                 }
             }
             bottomBar
         }
         .background(Color(.systemGroupedBackground))
+        .animation(.easeInOut(duration: 0.25), value: visibleTabs.count)
+        .onAppear { store.refreshTabSnapshots() }
     }
 
     /// Safari tab-overview bottom bar: + circle, center capsule
@@ -1266,41 +1284,36 @@ struct TabsView: View {
         }
     }
 
+    /// Safari tab card: page preview with the close button at its
+    /// top-right, favicon + title centered below.
     private func tabCard(_ tab: BrowserTab) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: tab.isPrivate ? "eyeglasses" : "globe")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-                Spacer()
+        VStack(spacing: 8) {
+            ZStack(alignment: .topTrailing) {
+                preview(tab)
                 Button {
                     store.closeTab(tab.id)
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.tertiary)
+                    Image(systemName: "xmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(Color.black.opacity(0.35), in: Circle())
                 }
                 .buttonStyle(.plain)
+                .padding(8)
+                .accessibilityLabel("Close Tab")
             }
-            Spacer(minLength: 24)
-            Text(tab.title.isEmpty
-                 ? (tab.urlString.isEmpty ? String(localized: "New Tab") : tab.urlString)
-                 : tab.title)
-                .font(.subheadline.weight(.medium))
-                .lineLimit(2)
-            Text(URL(string: tab.urlString)?.host ?? "")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-        .padding(12)
-        .frame(height: 150, alignment: .topLeading)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 16))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16)
-                .stroke(tab.id == store.selectedTabID ? Color.accentColor : .clear,
-                        lineWidth: 2.5)
+            HStack(spacing: 6) {
+                favicon(tab)
+                Text(tab.title.isEmpty
+                     ? (tab.urlString.isEmpty
+                        ? String(localized: "New Tab")
+                        : (URL(string: tab.urlString)?.host ?? tab.urlString))
+                     : tab.title)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
         }
         .contentShape(Rectangle())
         .onTapGesture {
@@ -1321,5 +1334,171 @@ struct TabsView: View {
                 store.closeTab(tab.id)
             } label: { Label("Close Tab", systemImage: "xmark") }
         }
+    }
+
+    /// Cached page snapshot; start-page tabs (and pages not yet
+    /// captured) get a placeholder. Aspect matches the snapshot
+    /// crop in BrowserStore.captureTabSnapshot (0.95).
+    @ViewBuilder
+    private func preview(_ tab: BrowserTab) -> some View {
+        Group {
+            if let snapshot = store.tabSnapshots[tab.id],
+               !tab.urlString.isEmpty {
+                Image(uiImage: snapshot)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    Color(.secondarySystemGroupedBackground)
+                    VStack(spacing: 10) {
+                        Image(systemName: tab.urlString.isEmpty
+                              ? (tab.isPrivate ? "eyeglasses" : "paperplane")
+                              : "globe")
+                            .font(.system(size: 36))
+                            .foregroundStyle(.secondary)
+                        if tab.urlString.isEmpty {
+                            Text("Skylark")
+                                .font(.headline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .aspectRatio(0.95, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+    }
+
+    @ViewBuilder
+    private func favicon(_ tab: BrowserTab) -> some View {
+        if let url = faviconURL(tab) {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image {
+                    image.resizable().scaledToFit()
+                } else {
+                    Image(systemName: tab.isPrivate ? "eyeglasses" : "globe")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 18, height: 18)
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+        } else {
+            Image(systemName: tab.isPrivate ? "eyeglasses" : "globe")
+                .foregroundStyle(.secondary)
+                .frame(width: 18, height: 18)
+        }
+    }
+
+    private func faviconURL(_ tab: BrowserTab) -> URL? {
+        if let declared = tab.faviconURLString,
+           let url = URL(string: declared),
+           url.scheme == "http" || url.scheme == "https" {
+            return url
+        }
+        guard let page = URL(string: tab.urlString),
+              let scheme = page.scheme, let host = page.host else {
+            return nil
+        }
+        return URL(string: "\(scheme)://\(host)/favicon.ico")
+    }
+}
+
+/// Presents content in a UIKit popover with no arrow tail.
+/// SwiftUI's `.popover(arrowEdge: nil)` still renders an arrow on
+/// iPhone; `UIPopoverPresentationController` with
+/// `permittedArrowDirections = []` truly has none, like Safari's
+/// page menu. The representable's view is the anchor (placed in
+/// `.background` of the menu button).
+private struct ArrowlessPopoverPresenter<Content: View>: UIViewRepresentable {
+    @Binding var isPresented: Bool
+    @ViewBuilder var content: () -> Content
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ anchor: UIView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.sync(anchor: anchor)
+    }
+
+    final class Coordinator: NSObject, UIPopoverPresentationControllerDelegate {
+        var parent: ArrowlessPopoverPresenter
+        private var hosting: UIHostingController<Content>?
+        private var presenting = false
+
+        init(parent: ArrowlessPopoverPresenter) { self.parent = parent }
+
+        func sync(anchor: UIView) {
+            if parent.isPresented {
+                if let hosting {
+                    // Refresh content/size (e.g. submenu expansion).
+                    hosting.rootView = parent.content()
+                    hosting.preferredContentSize =
+                        hosting.sizeThatFits(in: CGSize(width: 1000, height: 1000))
+                } else if !presenting {
+                    presenting = true
+                    DispatchQueue.main.async { [weak self] in
+                        self?.present(anchor: anchor)
+                    }
+                }
+            } else if let hosting {
+                self.hosting = nil
+                hosting.dismiss(animated: true)
+            }
+        }
+
+        private func present(anchor: UIView) {
+            presenting = false
+            guard parent.isPresented, hosting == nil,
+                  let presenter = anchor.owningViewController else {
+                if hosting == nil { parent.isPresented = false }
+                return
+            }
+            let hosting = UIHostingController(rootView: parent.content())
+            hosting.view.backgroundColor = .clear
+            hosting.modalPresentationStyle = .popover
+            hosting.preferredContentSize =
+                hosting.sizeThatFits(in: CGSize(width: 1000, height: 1000))
+            if let popover = hosting.popoverPresentationController {
+                popover.sourceView = anchor
+                popover.sourceRect = anchor.bounds
+                popover.permittedArrowDirections = []
+                popover.delegate = self
+            }
+            self.hosting = hosting
+            presenter.present(hosting, animated: true)
+        }
+
+        func adaptivePresentationStyle(
+            for controller: UIPresentationController
+        ) -> UIModalPresentationStyle { .none }
+
+        func popoverPresentationControllerDidDismissPopover(
+            _ popoverPresentationController: UIPopoverPresentationController
+        ) {
+            hosting = nil
+            parent.isPresented = false
+        }
+    }
+}
+
+private extension UIView {
+    var owningViewController: UIViewController? {
+        var responder: UIResponder? = self
+        while let current = responder {
+            if let viewController = current as? UIViewController {
+                return viewController
+            }
+            responder = current.next
+        }
+        return nil
     }
 }
