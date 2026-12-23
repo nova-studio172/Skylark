@@ -26,6 +26,8 @@ targets:
       path: Skylark/Info.plist
       properties:
         CFBundleDisplayName: Skylark
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchStoryboardName: ""
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
@@ -55,5 +57,7 @@ targets:
       path: SkylarkWidgets/Info.plist
       properties:
         CFBundleDisplayName: Skylark Widgets
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
