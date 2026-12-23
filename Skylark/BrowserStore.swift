@@ -413,6 +413,26 @@ final class BrowserStore: ObservableObject {
         persistSitePermissions()
     }
 
+    /// Merge imported （浏览器设置.json) permission defaults and
+    /// per-site exceptions over the current ones and persist both.
+    func applyImportedSitePermissions(defaults importedDefaults: [String: String],
+                                      exceptions: [String: [String: String]]) {
+        for (kind, decision) in importedDefaults {
+            permissionDefaults[SystemPermissionGate.normalizedKind(kind)] = decision
+        }
+        if let data = try? JSONEncoder().encode(permissionDefaults) {
+            defaults.set(data, forKey: "sitePermissionDefaults")
+        }
+        for (host, kinds) in exceptions {
+            guard let normalized = Vault.normalizedHost(host) else { continue }
+            for (kind, decision) in kinds {
+                sitePermissions[normalized, default: [:]][
+                    SystemPermissionGate.normalizedKind(kind)] = decision
+            }
+        }
+        persistSitePermissions()
+    }
+
     private func persistSitePermissions() {
         if let data = try? JSONEncoder().encode(sitePermissions) {
             defaults.set(data, forKey: "sitePermissions")

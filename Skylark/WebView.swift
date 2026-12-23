@@ -399,7 +399,7 @@ enum WebViewConfigurator {
     };
   } catch (e) {}
 })();
-    """#
+"""#
 
     @MainActor
     static func makeWebView(tab: BrowserTab, store: BrowserStore) -> WKWebView {

@@ -7,10 +7,12 @@ import Foundation
 // 书签.html / 历史记录.json / 密码.csv / 付款卡.json (Bookmarks.html /
 // History.json / Passwords.csv / PaymentCards.json in English).
 // Skylark writes exactly the Chinese inner names and imports either
-// language's names — or any of the four files on its own.
+// language's names — or any of the files on its own. An optional
+// fifth file, 浏览器设置.json, carries Skylark's own settings for
+// Skylark-to-Skylark transfer; it is not part of Safari's format.
 
 enum SafariExportKind: String, CaseIterable, Identifiable {
-    case bookmarks, history, cards, passwords
+    case bookmarks, history, cards, passwords, browserSettings
     var id: String { rawValue }
 
     /// Inner filename inside the export ZIP (Safari's Chinese names).
@@ -20,6 +22,7 @@ enum SafariExportKind: String, CaseIterable, Identifiable {
         case .history: return "历史记录.json"
         case .passwords: return "密码.csv"
         case .cards: return "付款卡.json"
+        case .browserSettings: return "浏览器设置.json"
         }
     }
 
@@ -29,6 +32,7 @@ enum SafariExportKind: String, CaseIterable, Identifiable {
         case .history: return String(localized: "History")
         case .passwords: return String(localized: "Passwords")
         case .cards: return String(localized: "Payment Cards")
+        case .browserSettings: return String(localized: "Browser Settings")
         }
     }
 }
@@ -342,6 +346,116 @@ private extension Data {
     }
 }
 
+
+// MARK: - Browser settings payload （浏览器设置.json)
+//
+// Skylark-only fifth export file. AI provider configuration is
+// included, but API key *values* never are — only key rows (id,
+// name, enabled), so re-importing on the same device keeps matching
+// Keychain values and a new device gets placeholders to fill in.
+
+struct BrowserSettingsPayload: Codable {
+    struct Metadata: Codable {
+        var browserName: String
+        var browserVersion: String
+        var dataType: String
+        var exportTimeUsec: Int64
+        var schemaVersion: Int
+
+        enum CodingKeys: String, CodingKey {
+            case browserName = "browser_name"
+            case browserVersion = "browser_version"
+            case dataType = "data_type"
+            case exportTimeUsec = "export_time_usec"
+            case schemaVersion = "schema_version"
+        }
+    }
+
+    struct ExportedAIKey: Codable {
+        var id: UUID
+        var name: String
+        var enabled: Bool
+    }
+
+    struct ExportedAIProvider: Codable {
+        var id: UUID
+        var name: String
+        var baseURL: String
+        var model: String
+        var enabled: Bool
+        var keys: [ExportedAIKey]
+
+        enum CodingKeys: String, CodingKey {
+            case id, name, model, enabled, keys
+            case baseURL = "base_url"
+        }
+    }
+
+    struct QuickDialEntry: Codable {
+        var title: String
+        var url: String
+    }
+
+    var metadata: Metadata
+    /// Search / general / privacy / content-blocking settings.
+    var settings: Settings.Snapshot
+    var aiProviders: [ExportedAIProvider]
+    var sitePermissionDefaults: [String: String]
+    var sitePermissions: [String: [String: String]]
+    var userscripts: [Userscript]
+    var quickDial: [QuickDialEntry]
+    var postalAddresses: [PostalAddress]
+    var recentSearches: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case metadata, settings, userscripts
+        case aiProviders = "ai_providers"
+        case sitePermissionDefaults = "site_permission_defaults"
+        case sitePermissions = "site_permissions"
+        case quickDial = "quick_dial"
+        case postalAddresses = "postal_addresses"
+        case recentSearches = "recent_searches"
+    }
+
+    // Tolerate missing sections so older/partial files still apply.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        metadata = try container.decode(Metadata.self, forKey: .metadata)
+        settings = try container.decode(Settings.Snapshot.self, forKey: .settings)
+        aiProviders = try container.decodeIfPresent(
+            [ExportedAIProvider].self, forKey: .aiProviders) ?? []
+        sitePermissionDefaults = try container.decodeIfPresent(
+            [String: String].self, forKey: .sitePermissionDefaults) ?? [:]
+        sitePermissions = try container.decodeIfPresent(
+            [String: [String: String]].self, forKey: .sitePermissions) ?? [:]
+        userscripts = try container.decodeIfPresent(
+            [Userscript].self, forKey: .userscripts) ?? []
+        quickDial = try container.decodeIfPresent(
+            [QuickDialEntry].self, forKey: .quickDial) ?? []
+        postalAddresses = try container.decodeIfPresent(
+            [PostalAddress].self, forKey: .postalAddresses) ?? []
+        recentSearches = try container.decodeIfPresent(
+            [String].self, forKey: .recentSearches) ?? []
+    }
+
+    init(metadata: Metadata, settings: Settings.Snapshot,
+         aiProviders: [ExportedAIProvider],
+         sitePermissionDefaults: [String: String],
+         sitePermissions: [String: [String: String]],
+         userscripts: [Userscript], quickDial: [QuickDialEntry],
+         postalAddresses: [PostalAddress], recentSearches: [String]) {
+        self.metadata = metadata
+        self.settings = settings
+        self.aiProviders = aiProviders
+        self.sitePermissionDefaults = sitePermissionDefaults
+        self.sitePermissions = sitePermissions
+        self.userscripts = userscripts
+        self.quickDial = quickDial
+        self.postalAddresses = postalAddresses
+        self.recentSearches = recentSearches
+    }
+}
+
 // MARK: - Export / import
 
 @MainActor
@@ -390,6 +504,10 @@ enum SafariTransfer {
         if kinds.contains(.cards) {
             entries.append(.init(name: SafariExportKind.cards.fileName,
                                  data: try cardsJSON(Vault.shared.cards, date: date)))
+        }
+        if kinds.contains(.browserSettings) {
+            entries.append(.init(name: SafariExportKind.browserSettings.fileName,
+                                 data: try browserSettingsJSON(store: store, date: date)))
         }
         return (exportFilename(existingNames: existingNames, date: date),
                 try ZipArchive.write(entries: entries, date: date))
@@ -516,7 +634,7 @@ enum SafariTransfer {
         }
         guard !classified.isEmpty else { throw SafariTransferError.noImportableData }
         // Deterministic order: bookmarks, history, passwords, cards.
-        let order: [SafariExportKind] = [.bookmarks, .history, .passwords, .cards]
+        let order: [SafariExportKind] = [.bookmarks, .history, .passwords, .cards, .browserSettings]
         classified.sort {
             let lhs = order.firstIndex(of: $0.kind) ?? order.count
             let rhs = order.firstIndex(of: $1.kind) ?? order.count
@@ -533,6 +651,10 @@ enum SafariTransfer {
                 summary.merge(try importPasswords(entry.data))
             case .cards:
                 summary.merge(try importCards(entry.data))
+            case .browserSettings:
+                // Applied last so quick-dial flags land on bookmarks
+                // imported from the same archive.
+                summary.merge(try importBrowserSettings(entry.data, into: store))
             }
         }
         return summary
@@ -542,6 +664,10 @@ enum SafariTransfer {
     /// falling back to extension / JSON content sniffing.
     private static func classify(name: String, data: Data) -> SafariExportKind? {
         let base = (name as NSString).lastPathComponent.lowercased()
+        if base.contains("浏览器设置") || base.contains("browser_settings")
+            || base.contains("browser settings") || base.contains("browsersettings") {
+            return .browserSettings
+        }
         if base.contains("书签") || base.contains("bookmark")
             || base.hasSuffix(".html") || base.hasSuffix(".htm") {
             return .bookmarks
@@ -558,6 +684,7 @@ enum SafariTransfer {
         }
         if base.hasSuffix(".json") {
             let text = decodeText(data)
+            if text.contains("\"browser_settings\"") { return .browserSettings }
             if text.contains("payment_cards") || text.contains("\"cards\"") {
                 return .cards
             }
@@ -584,6 +711,7 @@ enum SafariTransfer {
             case .cards: return try importCards(data)
             case .bookmarks: return try importBookmarks(data, into: store, strict: true)
             case .passwords: return try importPasswords(data)
+            case .browserSettings: return try importBrowserSettings(data, into: store)
             }
         }
         throw SafariTransferError.noImportableData
@@ -747,6 +875,134 @@ enum SafariTransfer {
             }
         }
         if summary.cardsAdded > 0 { vault.save() }
+        return summary
+    }
+
+
+    private static func browserSettingsJSON(store: BrowserStore, date: Date) throws -> Data {
+        let payload = BrowserSettingsPayload(
+            metadata: .init(
+                browserName: "Skylark",
+                browserVersion: "1.2",
+                dataType: "browser_settings",
+                exportTimeUsec: Int64(date.timeIntervalSince1970 * 1_000_000),
+                schemaVersion: 1),
+            settings: store.settings.snapshot,
+            aiProviders: AIProviderStore.shared.providers.map { provider in
+                .init(id: provider.id, name: provider.name,
+                      baseURL: provider.baseURL, model: provider.model,
+                      enabled: provider.enabled,
+                      keys: provider.keys.map {
+                          .init(id: $0.id, name: $0.name, enabled: $0.enabled)
+                      })
+            },
+            sitePermissionDefaults: store.permissionDefaults,
+            sitePermissions: store.sitePermissions,
+            userscripts: store.userscripts,
+            quickDial: store.bookmarks
+                .filter { $0.quickDial == true }
+                .map { .init(title: $0.title, url: $0.urlString) },
+            postalAddresses: Vault.shared.addresses,
+            recentSearches: store.recentSearches)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(payload)
+    }
+
+    private static func importBrowserSettings(_ data: Data,
+                                              into store: BrowserStore) throws -> ImportSummary {
+        let payload: BrowserSettingsPayload
+        do {
+            payload = try JSONDecoder().decode(BrowserSettingsPayload.self, from: data)
+        } catch {
+            throw SafariTransferError.noImportableData
+        }
+        var summary = ImportSummary()
+
+        // Settings snapshot (search/general/privacy/content blocking).
+        store.settings.apply(payload.settings)
+        summary.settingsApplied = true
+
+        // AI providers: upsert by id (else name+base URL). Existing
+        // Keychain key values are preserved — imported key rows only
+        // carry id/name/enabled, never values.
+        let providerStore = AIProviderStore.shared
+        for exported in payload.aiProviders {
+            let keys = exported.keys.map {
+                AIKey(id: $0.id, name: $0.name, enabled: $0.enabled)
+            }
+            if var existing = providerStore.providers.first(where: {
+                $0.id == exported.id
+                    || ($0.name == exported.name && $0.baseURL == exported.baseURL)
+            }) {
+                existing.name = exported.name
+                existing.baseURL = exported.baseURL
+                existing.model = exported.model
+                existing.enabled = exported.enabled
+                // Merge key rows; keep existing rows the file lacks
+                // so their Keychain values are not orphaned.
+                var merged = keys
+                for old in existing.keys where !merged.contains(where: { $0.id == old.id }) {
+                    merged.append(old)
+                }
+                existing.keys = merged
+                providerStore.update(existing)
+            } else {
+                providerStore.update(AIProvider(
+                    id: exported.id, name: exported.name,
+                    baseURL: exported.baseURL, model: exported.model,
+                    enabled: exported.enabled, keys: keys))
+            }
+        }
+
+        // Site permission defaults + per-site exceptions.
+        store.applyImportedSitePermissions(
+            defaults: payload.sitePermissionDefaults,
+            exceptions: payload.sitePermissions)
+
+        // Userscripts merge, deduped like the JSON backup.
+        let scriptKeys = Set(store.userscripts.map { "\($0.name)|\($0.match)|\($0.code)" })
+        for script in payload.userscripts
+        where !scriptKeys.contains("\(script.name)|\(script.match)|\(script.code)") {
+            store.userscripts.append(script)
+            summary.userscriptsAdded += 1
+        }
+
+        // Quick-dial flags land on matching bookmarks; a missing
+        // bookmark is created so the flag is not lost.
+        for entry in payload.quickDial {
+            if let index = store.bookmarks.firstIndex(where: { $0.urlString == entry.url }) {
+                store.bookmarks[index].quickDial = true
+            } else {
+                store.bookmarks.append(Bookmark(
+                    title: entry.title, urlString: entry.url,
+                    dateAdded: Date(), quickDial: true))
+            }
+        }
+
+        // Postal addresses merge by id / full-content equality.
+        let vault = Vault.shared
+        for address in payload.postalAddresses
+        where !vault.addresses.contains(where: {
+            $0.id == address.id
+                || ($0.name == address.name && $0.street == address.street
+                    && $0.city == address.city && $0.zip == address.zip)
+        }) {
+            vault.addresses.append(address)
+        }
+        vault.save()
+
+        if !payload.recentSearches.isEmpty {
+            var merged = payload.recentSearches
+            for term in store.recentSearches where !merged.contains(term) {
+                merged.append(term)
+            }
+            store.recentSearches = Array(merged.prefix(20))
+            UserDefaults.standard.set(store.recentSearches, forKey: "recentSearches")
+        }
+
+        store.persist()
+        store.refreshAllWebViews()
         return summary
     }
 

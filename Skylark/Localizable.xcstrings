@@ -1,662 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Search or enter address": {
+    "A backup includes bookmarks, history, userscripts and settings — never passwords, cards or AI API keys.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索或输入网址"
-          }
-        }
-      }
-    },
-    "New Tab": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新标签页"
-          }
-        }
-      }
-    },
-    "New Private Tab": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建无痕标签页"
-          }
-        }
-      }
-    },
-    "Private Tab": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无痕标签页"
-          }
-        }
-      }
-    },
-    "Tabs": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "标签页"
-          }
-        }
-      }
-    },
-    "Done": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完成"
-          }
-        }
-      }
-    },
-    "Close": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭"
-          }
-        }
-      }
-    },
-    "Settings": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设置"
-          }
-        }
-      }
-    },
-    "History": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "历史记录"
-          }
-        }
-      }
-    },
-    "No History": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无历史记录"
-          }
-        }
-      }
-    },
-    "Clear": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除"
-          }
-        }
-      }
-    },
-    "Bookmarks": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "书签"
-          }
-        }
-      }
-    },
-    "No Bookmarks": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无书签"
-          }
-        }
-      }
-    },
-    "Add Bookmark": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加书签"
-          }
-        }
-      }
-    },
-    "Remove Bookmark": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除书签"
-          }
-        }
-      }
-    },
-    "Bookmark added": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已添加书签"
-          }
-        }
-      }
-    },
-    "Bookmark removed": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已移除书签"
-          }
-        }
-      }
-    },
-    "Downloads": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载"
-          }
-        }
-      }
-    },
-    "No Downloads": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无下载"
-          }
-        }
-      }
-    },
-    "Downloading": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载中"
-          }
-        }
-      }
-    },
-    "Download finished": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载完成"
-          }
-        }
-      }
-    },
-    "Download failed": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载失败"
-          }
-        }
-      }
-    },
-    "Download Page": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载此页"
-          }
-        }
-      }
-    },
-    "Delete": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除"
-          }
-        }
-      }
-    },
-    "Failed": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "失败"
-          }
-        }
-      }
-    },
-    "Desktop Site": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "桌面版网站"
-          }
-        }
-      }
-    },
-    "Mobile Site": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移动版网站"
-          }
-        }
-      }
-    },
-    "Find in Page": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "页内查找"
-          }
-        }
-      }
-    },
-    "Find": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "查找"
-          }
-        }
-      }
-    },
-    "No matches": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未找到匹配"
-          }
-        }
-      }
-    },
-    "Userscripts": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用户脚本"
-          }
-        }
-      }
-    },
-    "No Userscripts": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "暂无用户脚本"
-          }
-        }
-      }
-    },
-    "Untitled Script": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未命名脚本"
-          }
-        }
-      }
-    },
-    "New Script": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新建脚本"
-          }
-        }
-      }
-    },
-    "Script": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "脚本"
-          }
-        }
-      }
-    },
-    "Name": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "名称"
-          }
-        }
-      }
-    },
-    "Match (host contains, or *)": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "匹配（域名包含，或 *）"
-          }
-        }
-      }
-    },
-    "Run At": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "运行时机"
-          }
-        }
-      }
-    },
-    "Document End": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "文档加载后"
-          }
-        }
-      }
-    },
-    "Document Start": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "文档开始时"
-          }
-        }
-      }
-    },
-    "Enabled": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "启用"
-          }
-        }
-      }
-    },
-    "Code": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "代码"
-          }
-        }
-      }
-    },
-    "Cancel": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "取消"
-          }
-        }
-      }
-    },
-    "Save": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存"
-          }
-        }
-      }
-    },
-    "Search": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索"
-          }
-        }
-      }
-    },
-    "Search Engine": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索引擎"
-          }
-        }
-      }
-    },
-    "User Agent": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用户代理"
-          }
-        }
-      }
-    },
-    "System Default": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "系统默认"
-          }
-        }
-      }
-    },
-    "Custom": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自定义"
-          }
-        }
-      }
-    },
-    "Custom User Agent": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自定义用户代理"
-          }
-        }
-      }
-    },
-    "Applies to all tabs. Reload the page to take effect.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "适用于所有标签页，刷新页面后生效。"
-          }
-        }
-      }
-    },
-    "Privacy": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隐私"
-          }
-        }
-      }
-    },
-    "Disable WebRTC": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "禁用 WebRTC"
-          }
-        }
-      }
-    },
-    "Block App Redirects": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "禁止跳转到应用"
-          }
-        }
-      }
-    },
-    "Content Blocking": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内容拦截"
-          }
-        }
-      }
-    },
-    "Ad Blocking": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "广告拦截"
-          }
-        }
-      }
-    },
-    "Filter Update URL": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "规则更新地址"
-          }
-        }
-      }
-    },
-    "Update Filters Now": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "立即更新规则"
-          }
-        }
-      }
-    },
-    "Updating Filters": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在更新规则"
-          }
-        }
-      }
-    },
-    "Reset to Bundled Filters": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "恢复内置规则"
-          }
-        }
-      }
-    },
-    "Using bundled filter subset": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已恢复内置规则"
-          }
-        }
-      }
-    },
-    "Filters updated": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "规则已更新"
-          }
-        }
-      }
-    },
-    "rules": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "条规则"
-          }
-        }
-      }
-    },
-    "Invalid filter URL": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "规则地址无效"
-          }
-        }
-      }
-    },
-    "Filter list is not valid text": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "规则文件不是有效文本"
-          }
-        }
-      }
-    },
-    "No usable rules in filter list": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "规则文件中没有可用规则"
+            "value": "备份包含书签、历史记录、用户脚本和设置——不包含密码、信用卡或 AI API 密钥。"
           }
         }
       }
@@ -667,556 +17,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI"
-          }
-        }
-      }
-    },
-    "API Base URL": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "API 基础地址"
-          }
-        }
-      }
-    },
-    "API Key": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "API 密钥"
-          }
-        }
-      }
-    },
-    "Model": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "模型"
-          }
-        }
-      }
-    },
-    "Data": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "数据"
-          }
-        }
-      }
-    },
-    "Clear History": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除历史记录"
-          }
-        }
-      }
-    },
-    "History cleared": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "历史记录已清除"
-          }
-        }
-      }
-    },
-    "Clear Website Data": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清除网站数据"
-          }
-        }
-      }
-    },
-    "Website data cleared": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "网站数据已清除"
-          }
-        }
-      }
-    },
-    "Blocked app redirect": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已拦截应用跳转"
-          }
-        }
-      }
-    },
-    "Summarize Page": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "总结此页"
-          }
-        }
-      }
-    },
-    "Translate": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "翻译"
-          }
-        }
-      }
-    },
-    "Ask about this page": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "就此页提问"
-          }
-        }
-      }
-    },
-    "Ask": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "提问"
-          }
-        }
-      }
-    },
-    "No page is open": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚未打开页面"
-          }
-        }
-      }
-    },
-    "AI answers appear here. Configure the API in Settings first.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI 回答会显示在这里，请先在设置中配置 API。"
-          }
-        }
-      }
-    },
-    "AI is not configured. Set the API base URL, API key and model in Settings.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚未配置 AI，请在设置中填写 API 基础地址、密钥和模型。"
-          }
-        }
-      }
-    },
-    "Unexpected response from AI service": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI 服务返回了意外的响应"
-          }
-        }
-      }
-    },
-    "Summarize this page concisely, keeping key facts, numbers and conclusions.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "简洁总结此页，保留关键事实、数字和结论。"
-          }
-        }
-      }
-    },
-    "Translate this page into the user's language, keeping structure and meaning.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "将此页翻译成用户的语言，保持结构和原意。"
-          }
-        }
-      }
-    },
-    "Any OpenAI-compatible endpoint. The API key is stored in the Keychain.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "支持任意 OpenAI 兼容接口，API 密钥保存在钥匙串中。"
-          }
-        }
-      }
-    },
-    "Cosmetic Filtering": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "元素隐藏过滤"
-          }
-        }
-      }
-    },
-    "Import / Export": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入 / 导出"
-          }
-        }
-      }
-    },
-    "Export Bookmarks (Safari HTML)": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出书签（Safari HTML）"
-          }
-        }
-      }
-    },
-    "Import Bookmarks": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入书签"
-          }
-        }
-      }
-    },
-    "Export Backup": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出备份"
-          }
-        }
-      }
-    },
-    "Import Backup": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入备份"
-          }
-        }
-      }
-    },
-    "Exported": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已导出"
-          }
-        }
-      }
-    },
-    "skipped duplicates": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "跳过重复"
-          }
-        }
-      }
-    },
-    "Settings applied": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设置已应用"
-          }
-        }
-      }
-    },
-    "Nothing new to import": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有可导入的新内容"
-          }
-        }
-      }
-    },
-    "Could not read the selected file": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法读取所选文件"
-          }
-        }
-      }
-    },
-    "No bookmarks found in this file": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此文件中没有书签"
-          }
-        }
-      }
-    },
-    "Unsupported backup version": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不支持的备份版本"
-          }
-        }
-      }
-    },
-    "Bookmarks use the Safari/Chrome/Firefox HTML format (on Mac Safari: File > Export Bookmarks). Imports merge and skip duplicates by URL. A backup includes bookmarks, history, userscripts and settings — never the AI API key.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "书签使用 Safari/Chrome/Firefox 通用的 HTML 格式（Mac Safari：文件 > 导出书签）。导入时合并并按网址跳过重复。备份包含书签、历史、用户脚本和设置——绝不包含 AI API 密钥。"
-          }
-        }
-      }
-    },
-    "Paused": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已暂停"
-          }
-        }
-      }
-    },
-    "Cancelled": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已取消"
-          }
-        }
-      }
-    },
-    "segments": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "个分段"
-          }
-        }
-      }
-    },
-    "Segmented Downloads": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分段下载"
-          }
-        }
-      }
-    },
-    "Connections": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连接数"
-          }
-        }
-      }
-    },
-    "Files over 5 MB from servers that support ranges download in parallel segments in the background, with progress in a Live Activity. Other downloads use a single background connection.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "超过 5 MB 且服务器支持范围请求的文件会在后台并行分段下载，进度显示在实时活动中。其他下载使用单个后台连接。"
-          }
-        }
-      }
-    },
-    "Search Suggestions": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索建议"
-          }
-        }
-      }
-    },
-    "Ad blocking rules include domain, cosmetic and scriptlet rules, and update automatically when stale. Reload the page after changing these.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "广告拦截规则包含域名、元素隐藏和 scriptlet 规则，过期时会自动更新。更改后请重新加载页面。"
-          }
-        }
-      }
-    },
-    "Filter update failed": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "规则更新失败"
-          }
-        }
-      }
-    },
-    "Resume": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "继续"
-          }
-        }
-      }
-    },
-    "Retry": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重试"
-          }
-        }
-      }
-    },
-    "More": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更多"
-          }
-        }
-      }
-    },
-    "Forward": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "前进"
-          }
-        }
-      }
-    },
-    "Reload": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重新加载"
-          }
-        }
-      }
-    },
-    "Share": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分享"
-          }
-        }
-      }
-    },
-    "Open": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开"
-          }
-        }
-      }
-    },
-    "Open in New Tab": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在新标签页打开"
-          }
-        }
-      }
-    },
-    "Copy Link": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "复制链接"
-          }
-        }
-      }
-    },
-    "Download Link": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载链接"
-          }
-        }
-      }
-    },
-    "Close Tab": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭标签页"
-          }
-        }
-      }
-    },
-    "A backup includes bookmarks, history, userscripts and settings — never passwords, cards or AI API keys.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "备份包含书签、历史记录、用户脚本和设置——不包含密码、信用卡或 AI API 密钥。"
           }
         }
       }
@@ -1261,6 +61,16 @@
         }
       }
     },
+    "AI answers appear here. Configure the API in Settings first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 回答会显示在这里，请先在设置中配置 API。"
+          }
+        }
+      }
+    },
     "AI is not configured. Add an AI provider with an API key in Settings.": {
       "localizations": {
         "zh-Hans": {
@@ -1271,12 +81,62 @@
         }
       }
     },
+    "AI is not configured. Set the API base URL, API key and model in Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置 AI，请在设置中填写 API 基础地址、密钥和模型。"
+          }
+        }
+      }
+    },
+    "API Base URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 基础地址"
+          }
+        }
+      }
+    },
+    "API Key": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API 密钥"
+          }
+        }
+      }
+    },
     "API Keys": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "API 密钥"
+          }
+        }
+      }
+    },
+    "Ad Blocking": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "广告拦截"
+          }
+        }
+      }
+    },
+    "Ad blocking rules include domain, cosmetic and scriptlet rules, and update automatically when stale. Reload the page after changing these.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "广告拦截规则包含域名、元素隐藏和 scriptlet 规则，过期时会自动更新。更改后请重新加载页面。"
           }
         }
       }
@@ -1317,6 +177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "新增地址"
+          }
+        }
+      }
+    },
+    "Add Bookmark": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加书签"
           }
         }
       }
@@ -1451,12 +321,72 @@
         }
       }
     },
+    "Allow Audio and Video": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许音频和视频"
+          }
+        }
+      }
+    },
     "Allow Once": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "允许一次"
+          }
+        }
+      }
+    },
+    "Always Request Desktop Website": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终请求桌面版网页"
+          }
+        }
+      }
+    },
+    "Any OpenAI-compatible endpoint. The API key is stored in the Keychain.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持任意 OpenAI 兼容接口，API 密钥保存在钥匙串中。"
+          }
+        }
+      }
+    },
+    "Applies to all tabs. Reload the page to take effect.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适用于所有标签页，刷新页面后生效。"
+          }
+        }
+      }
+    },
+    "Ask": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提问"
+          }
+        }
+      }
+    },
+    "Ask Every Time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次都问我"
           }
         }
       }
@@ -1471,12 +401,32 @@
         }
       }
     },
+    "Ask about this page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "就此页提问"
+          }
+        }
+      }
+    },
     "AutoFill": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "自动填充"
+          }
+        }
+      }
+    },
+    "Autoplay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动播放"
           }
         }
       }
@@ -1497,6 +447,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Based on AdGuard"
+          }
+        }
+      }
+    },
+    "Block": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阻止"
+          }
+        }
+      }
+    },
+    "Block App Redirects": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "禁止跳转到应用"
           }
         }
       }
@@ -1541,6 +511,16 @@
         }
       }
     },
+    "Blocked app redirect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拦截应用跳转"
+          }
+        }
+      }
+    },
     "Blocked popup": {
       "localizations": {
         "zh-Hans": {
@@ -1561,12 +541,122 @@
         }
       }
     },
+    "Bookmark added": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已添加书签"
+          }
+        }
+      }
+    },
+    "Bookmark removed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已移除书签"
+          }
+        }
+      }
+    },
+    "Bookmarks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签"
+          }
+        }
+      }
+    },
+    "Bookmarks use the Safari/Chrome/Firefox HTML format (on Mac Safari: File > Export Bookmarks). Imports merge and skip duplicates by URL. A backup includes bookmarks, history, userscripts and settings — never the AI API key.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签使用 Safari/Chrome/Firefox 通用的 HTML 格式（Mac Safari：文件 > 导出书签）。导入时合并并按网址跳过重复。备份包含书签、历史、用户脚本和设置——绝不包含 AI API 密钥。"
+          }
+        }
+      }
+    },
+    "Browser Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览器设置"
+          }
+        }
+      }
+    },
     "Bundled": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "内置"
+          }
+        }
+      }
+    },
+    "Camera": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机"
+          }
+        }
+      }
+    },
+    "Camera and Microphone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机和麦克风"
+          }
+        }
+      }
+    },
+    "Camera is off for Skylark. Turn it on in Settings > Privacy & Security > Camera.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的相机权限已关闭。请在“设置 > 隐私与安全性 > 相机”中开启。"
+          }
+        }
+      }
+    },
+    "Camera or microphone is off for Skylark. Turn them on in Settings > Privacy & Security.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的相机或麦克风权限已关闭。请在“设置 > 隐私与安全性”中开启。"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "Cancelled": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消"
           }
         }
       }
@@ -1641,12 +731,62 @@
         }
       }
     },
+    "Clear": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除"
+          }
+        }
+      }
+    },
+    "Clear History": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除历史记录"
+          }
+        }
+      }
+    },
     "Clear Recent Searches": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "清除最近搜索"
+          }
+        }
+      }
+    },
+    "Clear Website Data": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除网站数据"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "Close Tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭标签页"
           }
         }
       }
@@ -1661,6 +801,16 @@
         }
       }
     },
+    "Code": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代码"
+          }
+        }
+      }
+    },
     "Connection OK": {
       "localizations": {
         "zh-Hans": {
@@ -1671,12 +821,52 @@
         }
       }
     },
+    "Connections": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接数"
+          }
+        }
+      }
+    },
+    "Content": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容"
+          }
+        }
+      }
+    },
+    "Content Blocking": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容拦截"
+          }
+        }
+      }
+    },
     "Cookies, caches and local storage for all websites will be removed. You will be signed out of websites.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "所有网站的 Cookie、缓存和本地存储将被删除，你将退出网站登录。"
+          }
+        }
+      }
+    },
+    "Copy Link": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制链接"
           }
         }
       }
@@ -1701,12 +891,32 @@
         }
       }
     },
+    "Cosmetic Filtering": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元素隐藏过滤"
+          }
+        }
+      }
+    },
     "Cosmetic rules": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "元素隐藏规则"
+          }
+        }
+      }
+    },
+    "Could not read the selected file": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取所选文件"
           }
         }
       }
@@ -1731,6 +941,26 @@
         }
       }
     },
+    "Cross-Site Cookies": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨站 Cookie"
+          }
+        }
+      }
+    },
+    "Custom": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义"
+          }
+        }
+      }
+    },
     "Custom Provider": {
       "localizations": {
         "zh-Hans": {
@@ -1741,12 +971,102 @@
         }
       }
     },
+    "Custom User Agent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义用户代理"
+          }
+        }
+      }
+    },
     "DNS-over-HTTPS URL": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "DNS-over-HTTPS 地址"
+          }
+        }
+      }
+    },
+    "DRM-Controlled Content": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受 DRM 控制的内容"
+          }
+        }
+      }
+    },
+    "DRM-controlled content": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受 DRM 控制的内容"
+          }
+        }
+      }
+    },
+    "Data": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据"
+          }
+        }
+      }
+    },
+    "Default: Allow": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认：允许"
+          }
+        }
+      }
+    },
+    "Default: Ask Every Time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认：每次都问我"
+          }
+        }
+      }
+    },
+    "Default: Block": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认：阻止"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除"
+          }
+        }
+      }
+    },
+    "Delete Exception": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除例外"
           }
         }
       }
@@ -1771,6 +1091,46 @@
         }
       }
     },
+    "Desktop Site": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面版网站"
+          }
+        }
+      }
+    },
+    "Desktop Website": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面版网站"
+          }
+        }
+      }
+    },
+    "Device Apps and Services": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备应用和服务"
+          }
+        }
+      }
+    },
+    "Disable WebRTC": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "禁用 WebRTC"
+          }
+        }
+      }
+    },
     "Disabled": {
       "localizations": {
         "zh-Hans": {
@@ -1791,6 +1151,26 @@
         }
       }
     },
+    "Document End": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档加载后"
+          }
+        }
+      }
+    },
+    "Document Start": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文档开始时"
+          }
+        }
+      }
+    },
     "Domain rules": {
       "localizations": {
         "zh-Hans": {
@@ -1801,12 +1181,82 @@
         }
       }
     },
+    "Done": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        }
+      }
+    },
+    "Download Link": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载链接"
+          }
+        }
+      }
+    },
     "Download Location": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "存放位置"
+          }
+        }
+      }
+    },
+    "Download Page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载此页"
+          }
+        }
+      }
+    },
+    "Download failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载失败"
+          }
+        }
+      }
+    },
+    "Download finished": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载完成"
+          }
+        }
+      }
+    },
+    "Downloading": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载中"
+          }
+        }
+      }
+    },
+    "Downloads": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载"
           }
         }
       }
@@ -1851,6 +1301,36 @@
         }
       }
     },
+    "Enabled": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用"
+          }
+        }
+      }
+    },
+    "Exception Websites": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例外网站"
+          }
+        }
+      }
+    },
+    "Exception for this website": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此网站的例外"
+          }
+        }
+      }
+    },
     "Expiry Month (MM)": {
       "localizations": {
         "zh-Hans": {
@@ -1867,6 +1347,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "到期年份 (YYYY)"
+          }
+        }
+      }
+    },
+    "Export Backup": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出备份"
+          }
+        }
+      }
+    },
+    "Export Bookmarks (Safari HTML)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出书签（Safari HTML）"
           }
         }
       }
@@ -1897,6 +1397,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出浏览数据"
+          }
+        }
+      }
+    },
+    "Exported": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出"
+          }
+        }
+      }
+    },
+    "Failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败"
           }
         }
       }
@@ -1941,6 +1461,16 @@
         }
       }
     },
+    "Files over 5 MB from servers that support ranges download in parallel segments in the background, with progress in a Live Activity. Other downloads use a single background connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超过 5 MB 且服务器支持范围请求的文件会在后台并行分段下载，进度显示在实时活动中。其他下载使用单个后台连接。"
+          }
+        }
+      }
+    },
     "Fill Address": {
       "localizations": {
         "zh-Hans": {
@@ -1971,12 +1501,42 @@
         }
       }
     },
+    "Filter Update URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则更新地址"
+          }
+        }
+      }
+    },
+    "Filter list is not valid text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则文件不是有效文本"
+          }
+        }
+      }
+    },
     "Filter lists from AdGuard, updated automatically when stale.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "来自 AdGuard 的过滤列表，过期时自动更新。"
+          }
+        }
+      }
+    },
+    "Filter update failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则更新失败"
           }
         }
       }
@@ -1991,12 +1551,52 @@
         }
       }
     },
+    "Filters updated": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则已更新"
+          }
+        }
+      }
+    },
+    "Find": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找"
+          }
+        }
+      }
+    },
+    "Find in Page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页内查找"
+          }
+        }
+      }
+    },
     "For example https://dns.adguard-dns.com/dns-query or https://cloudflare-dns.com/dns-query.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "例如 https://dns.adguard-dns.com/dns-query 或 https://cloudflare-dns.com/dns-query。"
+          }
+        }
+      }
+    },
+    "Forward": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前进"
           }
         }
       }
@@ -2021,6 +1621,16 @@
         }
       }
     },
+    "History": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史记录"
+          }
+        }
+      }
+    },
     "History & Website Data": {
       "localizations": {
         "zh-Hans": {
@@ -2041,12 +1651,52 @@
         }
       }
     },
+    "History cleared": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史记录已清除"
+          }
+        }
+      }
+    },
     "Home Screen": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "主屏幕"
+          }
+        }
+      }
+    },
+    "Import / Export": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入 / 导出"
+          }
+        }
+      }
+    },
+    "Import Backup": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入备份"
+          }
+        }
+      }
+    },
+    "Import Bookmarks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入书签"
           }
         }
       }
@@ -2067,6 +1717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "导入和导出使用 Safari 浏览数据格式（包含书签、历史记录、密码和付款卡的 ZIP）。导出密码或信用卡需要面容 ID。"
+          }
+        }
+      }
+    },
+    "Invalid filter URL": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则地址无效"
           }
         }
       }
@@ -2111,6 +1771,16 @@
         }
       }
     },
+    "Local Network Devices": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地网络设备"
+          }
+        }
+      }
+    },
     "Location": {
       "localizations": {
         "zh-Hans": {
@@ -2121,12 +1791,72 @@
         }
       }
     },
+    "Location is off for Skylark. Turn it on in Settings > Privacy & Security > Location Services.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的定位权限已关闭。请在“设置 > 隐私与安全性 > 定位服务”中开启。"
+          }
+        }
+      }
+    },
     "Manually": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "手动关闭"
+          }
+        }
+      }
+    },
+    "Match (host contains, or *)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匹配（域名包含，或 *）"
+          }
+        }
+      }
+    },
+    "Microphone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风"
+          }
+        }
+      }
+    },
+    "Microphone is off for Skylark. Turn it on in Settings > Privacy & Security > Microphone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的麦克风权限已关闭。请在“设置 > 隐私与安全性 > 麦克风”中开启。"
+          }
+        }
+      }
+    },
+    "Mobile Site": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移动版网站"
+          }
+        }
+      }
+    },
+    "Model": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型"
           }
         }
       }
@@ -2151,12 +1881,42 @@
         }
       }
     },
+    "More": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称"
+          }
+        }
+      }
+    },
     "Name on Card": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "持卡人姓名"
+          }
+        }
+      }
+    },
+    "New Private Tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建无痕标签页"
           }
         }
       }
@@ -2171,12 +1931,82 @@
         }
       }
     },
+    "New Script": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建脚本"
+          }
+        }
+      }
+    },
+    "New Tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新标签页"
+          }
+        }
+      }
+    },
     "No AI provider is enabled. Add one in Settings > AI Providers.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "没有已启用的 AI 提供商。请在“设置 > AI 提供商”中添加。"
+          }
+        }
+      }
+    },
+    "No Bookmarks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无书签"
+          }
+        }
+      }
+    },
+    "No Downloads": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无下载"
+          }
+        }
+      }
+    },
+    "No Exception Websites": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有例外网站"
+          }
+        }
+      }
+    },
+    "No History": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无历史记录"
+          }
+        }
+      }
+    },
+    "No Userscripts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无用户脚本"
           }
         }
       }
@@ -2191,6 +2021,16 @@
         }
       }
     },
+    "No bookmarks found in this file": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件中没有书签"
+          }
+        }
+      }
+    },
     "No importable data found in this file": {
       "localizations": {
         "zh-Hans": {
@@ -2201,12 +2041,42 @@
         }
       }
     },
+    "No matches": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到匹配"
+          }
+        }
+      }
+    },
     "No models returned. Check the base URL and API key, or type the model name.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "未返回模型。请检查 Base URL 和 API 密钥，或手动输入模型名称。"
+          }
+        }
+      }
+    },
+    "No page is open": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未打开页面"
+          }
+        }
+      }
+    },
+    "No usable rules in filter list": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "规则文件中没有可用规则"
           }
         }
       }
@@ -2231,12 +2101,42 @@
         }
       }
     },
+    "Nothing new to import": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可导入的新内容"
+          }
+        }
+      }
+    },
     "Nothing selected to export": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "未选择要导出的内容"
+          }
+        }
+      }
+    },
+    "Notifications": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知"
+          }
+        }
+      }
+    },
+    "Notifications are off for Skylark. Turn them on in Settings > Notifications > Skylark.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的通知权限已关闭。请在“设置 > 通知 > Skylark”中开启。"
           }
         }
       }
@@ -2271,12 +2171,32 @@
         }
       }
     },
+    "Open": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开"
+          }
+        }
+      }
+    },
     "Open a private tab": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "打开无痕标签页"
+          }
+        }
+      }
+    },
+    "Open in New Tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新标签页打开"
           }
         }
       }
@@ -2321,12 +2241,42 @@
         }
       }
     },
+    "Paused": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已暂停"
+          }
+        }
+      }
+    },
     "Payment Cards": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "付款卡"
+          }
+        }
+      }
+    },
+    "Permissions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "权限"
+          }
+        }
+      }
+    },
+    "Persistent Storage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持久存储"
           }
         }
       }
@@ -2371,6 +2321,16 @@
         }
       }
     },
+    "Privacy": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐私"
+          }
+        }
+      }
+    },
     "Privacy & Security": {
       "localizations": {
         "zh-Hans": {
@@ -2407,6 +2367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "无痕浏览搜索引擎"
+          }
+        }
+      }
+    },
+    "Private Tab": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无痕标签页"
           }
         }
       }
@@ -2461,12 +2431,42 @@
         }
       }
     },
+    "Reload": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新加载"
+          }
+        }
+      }
+    },
+    "Remove Bookmark": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除书签"
+          }
+        }
+      }
+    },
     "Remove from Quick Dial": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "从快速拨号移除"
+          }
+        }
+      }
+    },
+    "Request Desktop Website": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求桌面版网站"
           }
         }
       }
@@ -2511,12 +2511,82 @@
         }
       }
     },
+    "Reset All Exceptions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置所有例外"
+          }
+        }
+      }
+    },
     "Reset All Permissions": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "重置所有权限"
+          }
+        }
+      }
+    },
+    "Reset all website exceptions?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置所有网站例外？"
+          }
+        }
+      }
+    },
+    "Reset to Bundled Filters": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复内置规则"
+          }
+        }
+      }
+    },
+    "Resume": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
+    "Run At": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行时机"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
           }
         }
       }
@@ -2551,12 +2621,62 @@
         }
       }
     },
+    "Script": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "脚本"
+          }
+        }
+      }
+    },
     "Scriptlet rules": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "Scriptlet 规则"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索"
+          }
+        }
+      }
+    },
+    "Search Engine": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索引擎"
+          }
+        }
+      }
+    },
+    "Search Suggestions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索建议"
+          }
+        }
+      }
+    },
+    "Search or enter address": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索或输入网址"
           }
         }
       }
@@ -2591,12 +2711,52 @@
         }
       }
     },
+    "Segmented Downloads": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分段下载"
+          }
+        }
+      }
+    },
     "Select": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "选择"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
+          }
+        }
+      }
+    },
+    "Settings applied": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置已应用"
+          }
+        }
+      }
+    },
+    "Share": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享"
           }
         }
       }
@@ -2731,12 +2891,52 @@
         }
       }
     },
+    "Summarize Page": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "总结此页"
+          }
+        }
+      }
+    },
+    "Summarize this page concisely, keeping key facts, numbers and conclusions.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简洁总结此页，保留关键事实、数字和结论。"
+          }
+        }
+      }
+    },
     "System": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "系统"
+          }
+        }
+      }
+    },
+    "System Default": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统默认"
+          }
+        }
+      }
+    },
+    "Tabs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签页"
           }
         }
       }
@@ -2811,6 +3011,16 @@
         }
       }
     },
+    "This permission is off for Skylark. Turn it on in Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的此项权限已关闭。请在“设置”中开启。"
+          }
+        }
+      }
+    },
     "Tracking Protection": {
       "localizations": {
         "zh-Hans": {
@@ -2831,12 +3041,52 @@
         }
       }
     },
+    "Translate": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译"
+          }
+        }
+      }
+    },
+    "Translate this page into the user's language, keeping structure and meaning.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将此页翻译成用户的语言，保持结构和原意。"
+          }
+        }
+      }
+    },
+    "Unexpected response from AI service": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 服务返回了意外的响应"
+          }
+        }
+      }
+    },
     "Unsupported ZIP compression method": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "不支持的 ZIP 压缩方式"
+          }
+        }
+      }
+    },
+    "Unsupported backup version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不支持的备份版本"
           }
         }
       }
@@ -2861,6 +3111,46 @@
         }
       }
     },
+    "Untitled Script": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未命名脚本"
+          }
+        }
+      }
+    },
+    "Update Filters Now": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即更新规则"
+          }
+        }
+      }
+    },
+    "Updating Filters": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在更新规则"
+          }
+        }
+      }
+    },
+    "Use Global Default": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用全局默认"
+          }
+        }
+      }
+    },
     "Use Same Engine for Private Browsing": {
       "localizations": {
         "zh-Hans": {
@@ -2881,12 +3171,62 @@
         }
       }
     },
+    "User Agent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户代理"
+          }
+        }
+      }
+    },
+    "Userscripts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户脚本"
+          }
+        }
+      }
+    },
+    "Using bundled filter subset": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复内置规则"
+          }
+        }
+      }
+    },
     "Website Permissions": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "网站权限"
+          }
+        }
+      }
+    },
+    "Website Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站设置"
+          }
+        }
+      }
+    },
+    "Website data cleared": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站数据已清除"
           }
         }
       }
@@ -2901,12 +3241,32 @@
         }
       }
     },
+    "Websites will use the global defaults again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站将重新使用全局默认值。"
+          }
+        }
+      }
+    },
     "When a website asks for the camera, microphone, location or notifications, your decision will appear here.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "当网站请求相机、麦克风、位置或通知时，你的决定会显示在这里。"
+          }
+        }
+      }
+    },
+    "When you change a permission or the desktop setting for a specific website, it will appear here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当你为某个网站更改权限或桌面版设置时，它会出现在这里。"
           }
         }
       }
@@ -2927,6 +3287,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "邮政编码"
+          }
+        }
+      }
+    },
+    "autoplay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动播放"
+          }
+        }
+      }
+    },
+    "cross-site cookies": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨站 Cookie"
+          }
+        }
+      }
+    },
+    "device apps and services": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备应用和服务"
           }
         }
       }
@@ -2961,6 +3351,16 @@
         }
       }
     },
+    "local network devices": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地网络设备"
+          }
+        }
+      }
+    },
     "notifications": {
       "localizations": {
         "zh-Hans": {
@@ -2971,12 +3371,62 @@
         }
       }
     },
+    "persistent storage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持久存储"
+          }
+        }
+      }
+    },
+    "rules": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "条规则"
+          }
+        }
+      }
+    },
+    "segments": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个分段"
+          }
+        }
+      }
+    },
+    "skipped duplicates": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跳过重复"
+          }
+        }
+      }
+    },
     "the camera": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "相机"
+          }
+        }
+      }
+    },
+    "the camera and microphone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机和麦克风"
           }
         }
       }
@@ -2997,446 +3447,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的位置"
-          }
-        }
-      }
-    },
-    "the camera and microphone": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "相机和麦克风"
-          }
-        }
-      }
-    },
-    "Camera and Microphone": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "相机和麦克风"
-          }
-        }
-      }
-    },
-    "Camera is off for Skylark. Turn it on in Settings > Privacy & Security > Camera.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skylark 的相机权限已关闭。请在“设置 > 隐私与安全性 > 相机”中开启。"
-          }
-        }
-      }
-    },
-    "Microphone is off for Skylark. Turn it on in Settings > Privacy & Security > Microphone.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skylark 的麦克风权限已关闭。请在“设置 > 隐私与安全性 > 麦克风”中开启。"
-          }
-        }
-      }
-    },
-    "Camera or microphone is off for Skylark. Turn them on in Settings > Privacy & Security.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skylark 的相机或麦克风权限已关闭。请在“设置 > 隐私与安全性”中开启。"
-          }
-        }
-      }
-    },
-    "Location is off for Skylark. Turn it on in Settings > Privacy & Security > Location Services.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skylark 的定位权限已关闭。请在“设置 > 隐私与安全性 > 定位服务”中开启。"
-          }
-        }
-      }
-    },
-    "Notifications are off for Skylark. Turn them on in Settings > Notifications > Skylark.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skylark 的通知权限已关闭。请在“设置 > 通知 > Skylark”中开启。"
-          }
-        }
-      }
-    },
-    "This permission is off for Skylark. Turn it on in Settings.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Skylark 的此项权限已关闭。请在“设置”中开启。"
-          }
-        }
-      }
-    },
-    "Camera": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "相机"
-          }
-        }
-      }
-    },
-    "Microphone": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "麦克风"
-          }
-        }
-      }
-    },
-    "Notifications": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通知"
-          }
-        }
-      }
-    },
-    "Website Settings": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "网站设置"
-          }
-        }
-      }
-    },
-    "Content": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内容"
-          }
-        }
-      }
-    },
-    "Always Request Desktop Website": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "始终请求桌面版网页"
-          }
-        }
-      }
-    },
-    "Permissions": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "权限"
-          }
-        }
-      }
-    },
-    "Autoplay": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自动播放"
-          }
-        }
-      }
-    },
-    "Allow Audio and Video": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "允许音频和视频"
-          }
-        }
-      }
-    },
-    "Persistent Storage": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "持久存储"
-          }
-        }
-      }
-    },
-    "Cross-Site Cookies": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "跨站 Cookie"
-          }
-        }
-      }
-    },
-    "DRM-Controlled Content": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "受 DRM 控制的内容"
-          }
-        }
-      }
-    },
-    "Device Apps and Services": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设备应用和服务"
-          }
-        }
-      }
-    },
-    "Local Network Devices": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本地网络设备"
-          }
-        }
-      }
-    },
-    "Ask Every Time": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每次都问我"
-          }
-        }
-      }
-    },
-    "Block": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "阻止"
-          }
-        }
-      }
-    },
-    "Exception Websites": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例外网站"
-          }
-        }
-      }
-    },
-    "No Exception Websites": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有例外网站"
-          }
-        }
-      }
-    },
-    "When you change a permission or the desktop setting for a specific website, it will appear here.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当你为某个网站更改权限或桌面版设置时，它会出现在这里。"
-          }
-        }
-      }
-    },
-    "Reset All Exceptions": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重置所有例外"
-          }
-        }
-      }
-    },
-    "Reset all website exceptions?": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重置所有网站例外？"
-          }
-        }
-      }
-    },
-    "Websites will use the global defaults again.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "网站将重新使用全局默认值。"
-          }
-        }
-      }
-    },
-    "Desktop Website": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "桌面版网站"
-          }
-        }
-      }
-    },
-    "Request Desktop Website": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请求桌面版网站"
-          }
-        }
-      }
-    },
-    "Use Global Default": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用全局默认"
-          }
-        }
-      }
-    },
-    "Exception for this website": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此网站的例外"
-          }
-        }
-      }
-    },
-    "Default: Allow": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "默认：允许"
-          }
-        }
-      }
-    },
-    "Default: Block": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "默认：阻止"
-          }
-        }
-      }
-    },
-    "Default: Ask Every Time": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "默认：每次都问我"
-          }
-        }
-      }
-    },
-    "Delete Exception": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除例外"
-          }
-        }
-      }
-    },
-    "autoplay": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自动播放"
-          }
-        }
-      }
-    },
-    "persistent storage": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "持久存储"
-          }
-        }
-      }
-    },
-    "cross-site cookies": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "跨站 Cookie"
-          }
-        }
-      }
-    },
-    "DRM-controlled content": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "受 DRM 控制的内容"
-          }
-        }
-      }
-    },
-    "device apps and services": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "设备应用和服务"
-          }
-        }
-      }
-    },
-    "local network devices": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本地网络设备"
           }
         }
       }

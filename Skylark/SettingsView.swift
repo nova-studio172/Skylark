@@ -386,7 +386,7 @@ struct ExportDataSheet: View {
     @ObservedObject var store: BrowserStore
     @ObservedObject private var vault = Vault.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var selected: Set<SafariExportKind> = [.bookmarks, .history]
+    @State private var selected: Set<SafariExportKind> = [.bookmarks, .history, .browserSettings]
     let onSave: (Set<SafariExportKind>) -> Void
 
     var body: some View {
@@ -415,6 +415,8 @@ struct ExportDataSheet: View {
                               count: vault.cards.count)
                     exportRow(.passwords, icon: "key",
                               count: vault.passwords.count)
+                    exportRow(.browserSettings, icon: "gearshape",
+                              count: nil)
                 }
                 .listStyle(.insetGrouped)
 
@@ -440,7 +442,7 @@ struct ExportDataSheet: View {
     }
 
     private func exportRow(_ kind: SafariExportKind, icon: String,
-                           count: Int) -> some View {
+                           count: Int?) -> some View {
         Button {
             if selected.contains(kind) {
                 selected.remove(kind)
@@ -459,8 +461,10 @@ struct ExportDataSheet: View {
                     .frame(width: 24)
                 Text(LocalizedStringKey(kindLabel(kind)))
                 Spacer()
-                Text("\(count)")
-                    .foregroundStyle(.secondary)
+                if let count {
+                    Text("\(count)")
+                        .foregroundStyle(.secondary)
+                }
             }
             .contentShape(Rectangle())
         }
@@ -473,6 +477,7 @@ struct ExportDataSheet: View {
         case .history: return "History"
         case .cards: return "Payment Cards"
         case .passwords: return "Passwords"
+        case .browserSettings: return "Browser Settings"
         }
     }
 }
