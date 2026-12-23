@@ -7,6 +7,9 @@ struct BrowserTab: Identifiable, Equatable {
     var title: String = ""
     var isPrivate: Bool = false
     var desktopMode: Bool = false
+    /// Per-tab page zoom (1 = 100%), applied to the tab's
+    /// WKWebView.pageZoom from the page menu's zoom stepper.
+    var pageZoom: Double = 1
     var progress: Double = 0
     var isLoading: Bool = false
     var canGoBack: Bool = false
@@ -88,6 +91,109 @@ struct Userscript: Identifiable, Codable, Equatable {
     var code: String
     var runAtStart: Bool = false
     var enabled: Bool = true
+    // Metadata from an installed script's ==UserScript== block.
+    // All optional so scripts saved before install support decode.
+    var version: String? = nil
+    var author: String? = nil
+    var scriptDescription: String? = nil
+    var iconURL: String? = nil
+    /// The *.user.js URL the script was installed from.
+    var sourceURL: String? = nil
+    /// @match / @include glob patterns; empty/nil = use `match`.
+    var matches: [String]? = nil
+}
+
+/// A fetched *.user.js waiting for the install sheet's decision.
+struct PendingUserscriptInstall: Identifiable, Equatable {
+    let id = UUID()
+    var script: Userscript
+    /// True when installing replaces an existing script (same
+    /// source URL or same name) instead of adding a new one.
+    var isUpdate: Bool = false
+}
+
+/// Parses the ==UserScript== metadata block of a userscript
+/// (Greasy Fork / OpenUserJS / raw *.user.js files).
+enum UserscriptParser {
+    /// Main-frame navigations to these URLs open the install
+    /// sheet instead of rendering the script as a page. The query
+    /// string is ignored (update checks append ?version=…).
+    static func isUserscriptURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else { return false }
+        return url.path.lowercased().hasSuffix(".user.js")
+    }
+
+    static func parse(code: String, sourceURL: URL) -> Userscript {
+        var fields: [String: [String]] = [:]
+        var inBlock = false
+        for rawLine in code.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.contains("==UserScript==") { inBlock = true; continue }
+            if line.contains("==/UserScript==") { break }
+            guard inBlock, line.hasPrefix("//") else { continue }
+            let body = line.dropFirst(2)
+                .trimmingCharacters(in: .whitespaces)
+            guard body.hasPrefix("@") else { continue }
+            let parts = body.dropFirst().split(
+                separator: " ", maxSplits: 1,
+                omittingEmptySubsequences: true)
+            guard let key = parts.first else { continue }
+            let value = parts.count > 1
+                ? String(parts[1]).trimmingCharacters(in: .whitespaces)
+                : ""
+            fields[String(key).lowercased(), default: []].append(value)
+        }
+        // Prefer Simplified Chinese localizations (@name:zh-cn …),
+        // then the unlocalized key.
+        func localized(_ key: String) -> String? {
+            for suffix in [":zh-hans", ":zh-cn", ":zh"] {
+                if let value = fields[key + suffix]?.first,
+                   !value.isEmpty { return value }
+            }
+            return fields[key]?.first.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        let fileName = sourceURL.lastPathComponent
+            .replacingOccurrences(of: ".user.js", with: "",
+                                  options: [.caseInsensitive, .anchored,
+                                            .backwards])
+            .replacingOccurrences(of: "-", with: " ")
+            .replacingOccurrences(of: "_", with: " ")
+        let name = localized("name")
+            ?? (fileName.isEmpty ? (sourceURL.host ?? "Userscript")
+                                 : fileName)
+        let matches = (fields["match"] ?? []) + (fields["include"] ?? [])
+        let icon = localized("icon") ?? localized("iconurl")
+            ?? localized("defaulticon")
+        let runAt = (fields["run-at"]?.first ?? "").lowercased()
+        return Userscript(
+            name: name,
+            match: Self.legacyMatch(from: matches),
+            code: code,
+            runAtStart: runAt == "document-start",
+            enabled: true,
+            version: localized("version"),
+            author: localized("author"),
+            scriptDescription: localized("description"),
+            iconURL: icon.flatMap { $0.isEmpty ? nil : $0 },
+            sourceURL: sourceURL.absoluteString,
+            matches: matches.isEmpty ? nil : matches)
+    }
+
+    /// Host substring for the legacy `match` field (used when a
+    /// script has no @match patterns, and shown in the list).
+    private static func legacyMatch(from patterns: [String]) -> String {
+        for pattern in patterns {
+            // scheme://host/path — keep the host, drop a leading *.
+            let afterScheme = pattern.components(separatedBy: "://")
+                .last ?? pattern
+            let host = afterScheme.components(separatedBy: "/").first ?? ""
+            let trimmed = host.hasPrefix("*.") ? String(host.dropFirst(2))
+                : host
+            if !trimmed.isEmpty, trimmed != "*" { return trimmed }
+        }
+        return "*"
+    }
 }
 
 enum SearchEngine: String, CaseIterable, Identifiable {
@@ -164,47 +270,47 @@ enum UAPreset: String, CaseIterable, Identifiable {
 }
 
 final class Settings: ObservableObject {
-    @Published var searchEngine: SearchEngine { didSet { save() } }
-    @Published var uaPreset: UAPreset { didSet { save() } }
-    @Published var customUA: String { didSet { save() } }
-    @Published var disableWebRTC: Bool { didSet { save() } }
-    @Published var blockAppRedirects: Bool { didSet { save() } }
-    @Published var adBlockEnabled: Bool { didSet { save() } }
-    @Published var cosmeticFilteringEnabled: Bool { didSet { save() } }
-    @Published var searchSuggestionsEnabled: Bool { didSet { save() } }
-    @Published var filterUpdateURL: String { didSet { save() } }
-    @Published var aiBaseURL: String { didSet { save() } }
-    @Published var aiModel: String { didSet { save() } }
-    @Published var segmentedDownloadsEnabled: Bool { didSet { save() } }
-    @Published var downloadConnections: Int { didSet { save() } }
-    @Published var privateSearchEngine: SearchEngine { didSet { save() } }
-    @Published var privateUsesSameEngine: Bool { didSet { save() } }
-    @Published var showRecentSearches: Bool { didSet { save() } }
-    @Published var preloadTopResult: Bool { didSet { save() } }
-    @Published var quickDialOnStart: Bool { didSet { save() } }
-    @Published var downloadLocation: String { didSet { save() } }
-    @Published var closeTabsAfter: String { didSet { save() } }
-    @Published var blockPopups: Bool { didSet { save() } }
-    @Published var blockSearchAds: Bool { didSet { save() } }
-    @Published var phishingProtection: Bool { didSet { save() } }
-    @Published var adCategoryEnabled: Bool { didSet { save() } }
-    @Published var privacyCategoryEnabled: Bool { didSet { save() } }
-    @Published var securityCategoryEnabled: Bool { didSet { save() } }
-    @Published var blockTrackers: Bool { didSet { save() } }
-    @Published var stripTrackingParams: Bool { didSet { save() } }
-    @Published var blockFingerprinting: Bool { didSet { save() } }
-    @Published var hideSearchQueries: Bool { didSet { save() } }
-    @Published var askNotToTrack: Bool { didSet { save() } }
-    @Published var languageFilters: [String] { didSet { save() } }
-    @Published var preventCrossSiteTracking: Bool { didSet { save() } }
-    @Published var faceIDForPrivate: Bool { didSet { save() } }
-    @Published var secureDNSMode: String { didSet { save() } }
-    @Published var secureDNSProvider: String { didSet { save() } }
-    @Published var doNotTrack: Bool { didSet { save() } }
-    @Published var autofillCards: Bool { didSet { save() } }
-    @Published var autofillAddresses: Bool { didSet { save() } }
-    @Published var savePasswords: Bool { didSet { save() } }
-    @Published var alwaysRequestDesktop: Bool { didSet { save() } }
+    @Published var searchEngine: SearchEngine { didSet { store("searchEngine", searchEngine.rawValue) } }
+    @Published var uaPreset: UAPreset { didSet { store("uaPreset", uaPreset.rawValue) } }
+    @Published var customUA: String { didSet { store("customUA", customUA) } }
+    @Published var disableWebRTC: Bool { didSet { store("disableWebRTC", disableWebRTC) } }
+    @Published var blockAppRedirects: Bool { didSet { store("blockAppRedirects", blockAppRedirects) } }
+    @Published var adBlockEnabled: Bool { didSet { store("adBlockEnabled", adBlockEnabled) } }
+    @Published var cosmeticFilteringEnabled: Bool { didSet { store("cosmeticFilteringEnabled", cosmeticFilteringEnabled) } }
+    @Published var searchSuggestionsEnabled: Bool { didSet { store("searchSuggestionsEnabled", searchSuggestionsEnabled) } }
+    @Published var filterUpdateURL: String { didSet { store("filterUpdateURL", filterUpdateURL) } }
+    @Published var aiBaseURL: String { didSet { store("aiBaseURL", aiBaseURL) } }
+    @Published var aiModel: String { didSet { store("aiModel", aiModel) } }
+    @Published var segmentedDownloadsEnabled: Bool { didSet { store("segmentedDownloadsEnabled", segmentedDownloadsEnabled) } }
+    @Published var downloadConnections: Int { didSet { store("downloadConnections", downloadConnections) } }
+    @Published var privateSearchEngine: SearchEngine { didSet { store("privateSearchEngine", privateSearchEngine.rawValue) } }
+    @Published var privateUsesSameEngine: Bool { didSet { store("privateUsesSameEngine", privateUsesSameEngine) } }
+    @Published var showRecentSearches: Bool { didSet { store("showRecentSearches", showRecentSearches) } }
+    @Published var preloadTopResult: Bool { didSet { store("preloadTopResult", preloadTopResult) } }
+    @Published var quickDialOnStart: Bool { didSet { store("quickDialOnStart", quickDialOnStart) } }
+    @Published var downloadLocation: String { didSet { store("downloadLocation", downloadLocation) } }
+    @Published var closeTabsAfter: String { didSet { store("closeTabsAfter", closeTabsAfter) } }
+    @Published var blockPopups: Bool { didSet { store("blockPopups", blockPopups) } }
+    @Published var blockSearchAds: Bool { didSet { store("blockSearchAds", blockSearchAds) } }
+    @Published var phishingProtection: Bool { didSet { store("phishingProtection", phishingProtection) } }
+    @Published var adCategoryEnabled: Bool { didSet { store("adCategoryEnabled", adCategoryEnabled) } }
+    @Published var privacyCategoryEnabled: Bool { didSet { store("privacyCategoryEnabled", privacyCategoryEnabled) } }
+    @Published var securityCategoryEnabled: Bool { didSet { store("securityCategoryEnabled", securityCategoryEnabled) } }
+    @Published var blockTrackers: Bool { didSet { store("blockTrackers", blockTrackers) } }
+    @Published var stripTrackingParams: Bool { didSet { store("stripTrackingParams", stripTrackingParams) } }
+    @Published var blockFingerprinting: Bool { didSet { store("blockFingerprinting", blockFingerprinting) } }
+    @Published var hideSearchQueries: Bool { didSet { store("hideSearchQueries", hideSearchQueries) } }
+    @Published var askNotToTrack: Bool { didSet { store("askNotToTrack", askNotToTrack) } }
+    @Published var languageFilters: [String] { didSet { store("languageFilters", languageFilters) } }
+    @Published var preventCrossSiteTracking: Bool { didSet { store("preventCrossSiteTracking", preventCrossSiteTracking) } }
+    @Published var faceIDForPrivate: Bool { didSet { store("faceIDForPrivate", faceIDForPrivate) } }
+    @Published var secureDNSMode: String { didSet { store("secureDNSMode", secureDNSMode) } }
+    @Published var secureDNSProvider: String { didSet { store("secureDNSProvider", secureDNSProvider) } }
+    @Published var doNotTrack: Bool { didSet { store("doNotTrack", doNotTrack) } }
+    @Published var autofillCards: Bool { didSet { store("autofillCards", autofillCards) } }
+    @Published var autofillAddresses: Bool { didSet { store("autofillAddresses", autofillAddresses) } }
+    @Published var savePasswords: Bool { didSet { store("savePasswords", savePasswords) } }
+    @Published var alwaysRequestDesktop: Bool { didSet { store("alwaysRequestDesktop", alwaysRequestDesktop) } }
 
     private let defaults = UserDefaults.standard
     private var loading = true
@@ -255,7 +361,29 @@ final class Settings: ObservableObject {
         loading = false
     }
 
-    private func save() {
+    /// Persist one changed key immediately. Every @Published
+    /// property above routes its didSet here, so every mutation
+    /// path (SwiftUI bindings, apply(), languageFilters append/
+    /// removeAll, programmatic sets) saves synchronously — there is
+    /// no debounce to lose on quit. The old save() rewrote all 41
+    /// keys on every change (every text-field keystroke), which,
+    /// combined with the multi-MB filter text then stored in the
+    /// same defaults domain, made writes slow and droppable; the
+    /// filter text now lives in a file (see AdBlock.filterFileURL).
+    private func store<T>(_ key: String, _ value: T) {
+        guard !loading else { return }
+        defaults.set(value, forKey: key)
+    }
+
+    /// Write every key and force the defaults domain to disk.
+    /// Called on scene background / app termination (BrowserStore
+    /// lifecycle observers) as a belt-and-braces flush.
+    func flush() {
+        saveAll()
+        defaults.synchronize()
+    }
+
+    private func saveAll() {
         guard !loading else { return }
         defaults.set(searchEngine.rawValue, forKey: "searchEngine")
         defaults.set(uaPreset.rawValue, forKey: "uaPreset")
@@ -397,6 +525,13 @@ final class Settings: ObservableObject {
     }
 
     func apply(_ snapshot: Snapshot) {
+        // Batch: suppress per-key stores during the bulk assignment,
+        // then write everything once (flush also synchronizes).
+        loading = true
+        defer {
+            loading = false
+            flush()
+        }
         if let engine = SearchEngine(rawValue: snapshot.searchEngine) { searchEngine = engine }
         if let preset = UAPreset(rawValue: snapshot.uaPreset) { uaPreset = preset }
         customUA = snapshot.customUA

@@ -346,12 +346,16 @@ enum AIService {
 
 struct AIPanelView: View {
     @ObservedObject var store: BrowserStore
+    /// Page menu's 翻译网站… entry: run the translate flow as soon
+    /// as the panel appears instead of waiting for the button.
+    var autoTranslate = false
     @ObservedObject private var providerStore = AIProviderStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var question = ""
     @State private var answer = ""
     @State private var isWorking = false
     @State private var errorText: String?
+    @State private var didAutoTranslate = false
 
     var body: some View {
         NavigationStack {
@@ -425,6 +429,12 @@ struct AIPanelView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+        }
+        .onAppear {
+            if autoTranslate, !didAutoTranslate {
+                didAutoTranslate = true
+                translate()
             }
         }
     }

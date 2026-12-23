@@ -4,7 +4,9 @@ import WebKit
 /// Extension-like ad removal beyond WKContentRuleList domain rules:
 /// cosmetic filtering (AdGuard `##selector` rules injected as CSS),
 /// in-stream video ad handling, JSON ad-field pruning, and a subset of
-/// AdGuard scriptlets (`#$#//scriptlet(...)`). This is deliberately a
+/// AdGuard scriptlets (`#%#//scriptlet(...)`, the syntax the AdGuard
+/// lists actually ship; `#$#//scriptlet(...)` and uBO `##+js(...)` are
+/// also accepted). This is deliberately a
 /// subset of what a full ad-blocking extension does — see README.
 enum AdScripts {
 
@@ -40,14 +42,19 @@ enum AdScripts {
     // user updates from a full AdGuard list (tens of thousands of rules).
     static let maxGenericSelectors = 4_000
     static let maxDomainSelectorsTotal = 60_000
-    static let maxSelectorsPerPage = 8_000
-    static let maxScriptletsPerPage = 1_024
-    static let maxExtendedPerPage = 500
+    static let maxSelectorsPerPage = 3_500
+    static let maxScriptletsPerPage = 512
+    static let maxExtendedPerPage = 250
     /// Embedded domain-selector payload cap. The full 60k parse cap would
-    /// mean a multi-MB script compiled in every frame; rules are embedded
-    /// video-site-first, then first-seen, up to this budget, and the JS
-    /// side applies at most `maxSelectorsPerPage` on any one page.
-    static let maxEmbeddedDomainSelectors = 24_000
+    /// mean a multi-MB script compiled in every frame of every page
+    /// (the old 24k budget was ~600 KB of JS parsed per frame — a major
+    /// browsing-lag source); rules are embedded video-site-first, then
+    /// first-seen (bundled/mobile/base lists first), up to this budget,
+    /// and the JS side applies at most `maxSelectorsPerPage` on any one
+    /// page. Host rules beyond the budget still apply via the
+    /// post-commit `hostScript(forHost:)` safety net, which is
+    /// host-relevant only.
+    static let maxEmbeddedDomainSelectors = 8_000
 
     static let supportedScriptlets: Set<String> = [
         "abort-on-property-read",
@@ -63,6 +70,14 @@ enum AdScripts {
         "trusted-replace-fetch-response",
         "trusted-replace-xhr-response",
         "remove-node-text",
+        "abort-current-inline-script",
+        "set-cookie",
+        "set-local-storage-item",
+        "set-session-storage-item",
+        "noeval",
+        "prevent-window-open",
+        "adjust-setTimeout",
+        "adjust-setInterval",
     ]
 
     /// uBO/AdGuard alias names normalized to the canonical implementation.
@@ -70,27 +85,70 @@ enum AdScripts {
         "set": "set-constant",
         "aopr": "abort-on-property-read",
         "aopw": "abort-on-property-write",
+        "acis": "abort-current-inline-script",
     ]
 
     private static var cachedParsed: Parsed?
     private static var cachedSignature: String?
+    private static var cachedScripts: [Bool: String] = [:]
+    private static var cachedScriptSignature: String?
+    /// Guards the caches above: parsing/script-building now happen on
+    /// background queues (prewarm, filter install), reads on main.
+    private static let cacheLock = NSLock()
 
     static func invalidateCache() {
+        cacheLock.lock()
         cachedParsed = nil
         cachedSignature = nil
+        cachedScripts = [:]
+        cachedScriptSignature = nil
+        cacheLock.unlock()
+    }
+
+    /// Parse the filter text and build both document-start scripts off
+    /// the main thread, so first page load / opening Settings never
+    /// pays for it synchronously.
+    static func prewarm() {
+        Task.detached(priority: .utility) {
+            _ = parsed()
+            _ = documentStartScript(cosmetic: true)
+            _ = documentStartScript(cosmetic: false)
+        }
+    }
+
+    /// Counts if the parse cache is already warm; nil when cold, so
+    /// diagnostics UI never forces a synchronous multi-MB parse.
+    static func cachedCounts() -> (cosmetic: Int, scriptlet: Int)? {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        guard let cachedParsed,
+              cachedSignature == AdBlock.currentTextSignature()
+        else { return nil }
+        return counts(of: cachedParsed)
     }
 
     /// Parsed cosmetic/scriptlet rules from the current filter text
     /// (updated list if cached, otherwise bundled), merged with the curated
     /// site rules below so they survive a filter update.
     static func parsed() -> Parsed {
-        let text = AdBlock.currentFilterText()
-        let signature = "\(text.count)-\(text.hashValue)"
-        if let cachedParsed, cachedSignature == signature { return cachedParsed }
-        var result = parse(text)
+        // Stable signature computed once per filter-text version by
+        // AdBlock; the old `text.hashValue` re-hashed megabytes on
+        // every call (every web-view apply, every diagnostics refresh).
+        let signature = AdBlock.currentTextSignature()
+        cacheLock.lock()
+        if let cachedParsed, cachedSignature == signature {
+            cacheLock.unlock()
+            return cachedParsed
+        }
+        cacheLock.unlock()
+        var result = parse(AdBlock.currentFilterText())
         mergeCurated(into: &result)
+        cacheLock.lock()
         cachedParsed = result
         cachedSignature = signature
+        cacheLock.unlock()
+        AdBlock.recordDiagnostics(cosmetic: counts(of: result).cosmetic,
+                                  scriptlet: counts(of: result).scriptlet)
         if !result.unsupportedScriptlets.isEmpty {
             NSLog("[Skylark] Unsupported scriptlets ignored: %@",
                   result.unsupportedScriptlets.sorted().joined(separator: ", "))
@@ -104,15 +162,50 @@ enum AdScripts {
         var parsed = Parsed()
         var domainSelectorCount = 0
         var domainExtendedCount = 0
+        // O(1) dedup sets. The old `array.contains` checks made parsing
+        // quadratic in the generic-selector count (thousands of linear
+        // scans over up to 4,000 entries, on the main thread).
+        var genericSeen = Set<String>()
+        var domainSelectorSeen = Set<String>()
+        var genericExtendedSeen = Set<String>()
+        var domainExtendedSeen = Set<String>()
+
+        func addScriptlet(_ call: ScriptletCall, domains: [String]) {
+            if domains.isEmpty {
+                if parsed.genericScriptlets.count < maxScriptletsPerPage {
+                    parsed.genericScriptlets.append(call)
+                }
+            } else {
+                for domain in domains {
+                    if parsed.domainScriptlets[domain] == nil {
+                        parsed.domainScriptletOrder.append(domain)
+                    }
+                    parsed.domainScriptlets[domain, default: []].append(call)
+                }
+            }
+        }
+
         for rawLine in text.split(separator: "\n") {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("!") || line.hasPrefix("[") { continue }
 
-            // Exception scriptlets (#@$#) are not applied; check first because
-            // they also contain the "#$#//scriptlet(" marker.
-            if line.contains("#@$#") { continue }
-            // Scriptlet rule: [domains]#$#//scriptlet('name', 'arg', ...)
-            if let range = line.range(of: "#$#//scriptlet(") {
+            // Exception scriptlets are not applied; check first because
+            // they also contain the scriptlet markers below.
+            // AdGuard: #@%#//scriptlet(...), legacy #@$#//scriptlet(...);
+            // uBO: #@#+js(...).
+            if line.contains("#@%#//scriptlet(")
+                || line.contains("#@$#//scriptlet(")
+                || line.contains("#@#+js(") { continue }
+
+            // AdGuard scriptlet rule — the syntax the fetched AdGuard
+            // lists (filters.adtidy.org) actually use:
+            //   [domains]#%#//scriptlet('name', 'arg', ...)
+            // The legacy `#$#//scriptlet(...)` spelling is accepted too.
+            // (This parser previously only knew `#$#` and then discarded
+            // every `#%#` line, so the scriptlet count on device was 0
+            // and no json-prune/set-constant rule ever ran.)
+            if let range = line.range(of: "#%#//scriptlet(")
+                ?? line.range(of: "#$#//scriptlet(") {
                 let domainsPart = String(line[..<range.lowerBound])
                 let callPart = String(line[range.upperBound...])
                 guard let rawCall = parseScriptletCall(callPart) else { continue }
@@ -123,24 +216,11 @@ enum AdScripts {
                     parsed.unsupportedScriptlets.insert(rawCall.name)
                     continue
                 }
-                let domains = parseDomainList(domainsPart)
-                if domains.isEmpty {
-                    if parsed.genericScriptlets.count < maxScriptletsPerPage {
-                        parsed.genericScriptlets.append(call)
-                    }
-                } else {
-                    for domain in domains {
-                        if parsed.domainScriptlets[domain] == nil {
-                            parsed.domainScriptletOrder.append(domain)
-                        }
-                        parsed.domainScriptlets[domain, default: []].append(call)
-                    }
-                }
+                guard let domains = parseDomainList(domainsPart) else { continue }
+                addScriptlet(call, domains: domains)
                 continue
             }
             // uBO scriptlet rule: [domains]##+js(name, arg, ...)
-            // (exception form #@#+js(...) is not applied).
-            if line.contains("#@#+js(") { continue }
             if let range = line.range(of: "##+js(") {
                 let domainsPart = String(line[..<range.lowerBound])
                 var callPart = String(line[range.upperBound...])
@@ -152,30 +232,22 @@ enum AdScripts {
                     parsed.unsupportedScriptlets.insert(rawName)
                     continue
                 }
-                let call = ScriptletCall(name: name, args: Array(fields.dropFirst()))
-                let domains = parseDomainList(domainsPart)
-                if domains.isEmpty {
-                    if parsed.genericScriptlets.count < maxScriptletsPerPage {
-                        parsed.genericScriptlets.append(call)
-                    }
-                } else {
-                    for domain in domains {
-                        if parsed.domainScriptlets[domain] == nil {
-                            parsed.domainScriptletOrder.append(domain)
-                        }
-                        parsed.domainScriptlets[domain, default: []].append(call)
-                    }
-                }
+                guard let domains = parseDomainList(domainsPart) else { continue }
+                addScriptlet(ScriptletCall(name: name,
+                                           args: Array(fields.dropFirst())),
+                             domains: domains)
                 continue
             }
-            if line.contains("#%#") { continue }
+            // Remaining #%# rules are arbitrary-JS injection and #$#
+            // rules are CSS injection; neither is executed here.
+            if line.contains("#%#") || line.contains("#$#") { continue }
 
             // Cosmetic exception: [domains]#@#selector
             if let range = line.range(of: "#@#") {
                 let domainsPart = String(line[..<range.lowerBound])
                 let selector = String(line[range.upperBound...])
-                guard isPlainSelector(selector) else { continue }
-                let domains = parseDomainList(domainsPart)
+                guard isPlainSelector(selector),
+                      let domains = parseDomainList(domainsPart) else { continue }
                 if domains.isEmpty {
                     parsed.genericExceptions.insert(selector)
                 } else {
@@ -190,16 +262,17 @@ enum AdScripts {
             if let range = line.range(of: "##") {
                 let domainsPart = String(line[..<range.lowerBound])
                 let selector = String(line[range.upperBound...])
+                guard let domains = parseDomainList(domainsPart) else { continue }
                 if let extended = parseExtendedSelector(selector) {
-                    let domains = parseDomainList(domainsPart)
+                    let key = extended.joined(separator: "\u{1}")
                     if domains.isEmpty {
                         if parsed.genericExtended.count < maxExtendedPerPage,
-                           !parsed.genericExtended.contains(extended) {
+                           genericExtendedSeen.insert(key).inserted {
                             parsed.genericExtended.append(extended)
                         }
                     } else if domainExtendedCount < 20_000 {
                         for domain in domains
-                        where !(parsed.domainExtended[domain]?.contains(extended) ?? false) {
+                        where domainExtendedSeen.insert(domain + "\u{1}" + key).inserted {
                             if parsed.domainExtended[domain] == nil {
                                 parsed.domainExtendedOrder.append(domain)
                             }
@@ -210,15 +283,14 @@ enum AdScripts {
                     continue
                 }
                 guard isPlainSelector(selector) else { continue }
-                let domains = parseDomainList(domainsPart)
                 if domains.isEmpty {
                     if parsed.genericSelectors.count < maxGenericSelectors,
-                       !parsed.genericSelectors.contains(selector) {
+                       genericSeen.insert(selector).inserted {
                         parsed.genericSelectors.append(selector)
                     }
                 } else if domainSelectorCount < maxDomainSelectorsTotal {
                     for domain in domains
-                    where !(parsed.domainSelectors[domain]?.contains(selector) ?? false) {
+                    where domainSelectorSeen.insert(domain + "\u{1}" + selector).inserted {
                         if parsed.domainSelectors[domain] == nil {
                             parsed.domainSelectorOrder.append(domain)
                         }
@@ -234,15 +306,24 @@ enum AdScripts {
     }
 
     /// "example.com,~music.example.com" -> ["example.com"]
-    /// (negated entries are dropped; the rule still applies elsewhere).
-    private static func parseDomainList(_ part: String) -> [String] {
-        part.split(separator: ",").compactMap { raw in
-            let domain = raw.trimmingCharacters(in: .whitespaces).lowercased()
-            guard !domain.isEmpty, !domain.hasPrefix("~"),
+    /// (negated entries are dropped; the rule still applies to the
+    /// positive domains). "" -> [] (generic rule). Returns nil when a
+    /// domain part was present but yielded no usable positive domain
+    /// (negated-only or wildcard-only lists): the old code treated
+    /// those as generic, applying e.g. `~example.com#%#//scriptlet(…)`
+    /// on every site. `*.example.com` normalizes to `example.com`.
+    private static func parseDomainList(_ part: String) -> [String]? {
+        let trimmed = part.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return [] }
+        let domains: [String] = trimmed.split(separator: ",").compactMap { raw in
+            var domain = raw.trimmingCharacters(in: .whitespaces).lowercased()
+            if domain.hasPrefix("*.") { domain = String(domain.dropFirst(2)) }
+            guard !domain.isEmpty, !domain.hasPrefix("~"), domain != "*",
                   domain.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" })
             else { return nil }
             return domain
         }
+        return domains.isEmpty ? nil : domains
     }
 
     /// Only plain CSS selectors are injected. Extended-CSS pseudo-classes
@@ -349,9 +430,7 @@ enum AdScripts {
         return nil
     }
 
-    /// Rule counts for the settings diagnostics UI.
-    static func counts() -> (cosmetic: Int, scriptlet: Int) {
-        let rules = parsed()
+    static func counts(of rules: Parsed) -> (cosmetic: Int, scriptlet: Int) {
         let cosmetic = rules.genericSelectors.count
             + rules.domainSelectors.values.reduce(0) { $0 + $1.count }
             + rules.genericExtended.count
@@ -361,15 +440,38 @@ enum AdScripts {
         return (cosmetic, scriptlet)
     }
 
+    /// Rule counts for the settings diagnostics UI.
+    static func counts() -> (cosmetic: Int, scriptlet: Int) {
+        counts(of: parsed())
+    }
+
     /// Parse `'name', 'arg1', 'arg2')` (the part after `//scriptlet(`).
+    /// Empty-string arguments are preserved (trusted-replace rules use
+    /// `''` as the replacement; dropping it shifted every later arg),
+    /// quoted whitespace is kept, and backslash escapes only unescape
+    /// the quote/backslash itself so regex args keep their `\[`, `\.`
+    /// etc. intact.
     private static func parseScriptletCall(_ part: String) -> ScriptletCall? {
         var args: [String] = []
         var current = ""
+        var currentQuoted = false
         var quote: Character?
         var escaped = false
+        func finishArg() {
+            args.append(currentQuoted
+                ? current
+                : current.trimmingCharacters(in: .whitespaces))
+            current = ""
+            currentQuoted = false
+        }
         for ch in part {
             if escaped {
-                current.append(ch)
+                if ch == quote || ch == "\\" {
+                    current.append(ch)
+                } else {
+                    current.append("\\")
+                    current.append(ch)
+                }
                 escaped = false
                 continue
             }
@@ -383,15 +485,17 @@ enum AdScripts {
             }
             switch ch {
             case "'", "\"":
+                if current.trimmingCharacters(in: .whitespaces).isEmpty {
+                    current = ""
+                }
+                currentQuoted = true
                 quote = ch
             case ",":
-                args.append(current.trimmingCharacters(in: .whitespaces))
-                current = ""
+                finishArg()
             case ")":
-                args.append(current.trimmingCharacters(in: .whitespaces))
-                let cleaned = args.filter { !$0.isEmpty }
-                guard let name = cleaned.first else { return nil }
-                return ScriptletCall(name: name, args: Array(cleaned.dropFirst()))
+                finishArg()
+                guard let name = args.first, !name.isEmpty else { return nil }
+                return ScriptletCall(name: name, args: Array(args.dropFirst()))
             default:
                 current.append(ch)
             }
@@ -402,6 +506,20 @@ enum AdScripts {
     // MARK: - Curated site rules (always applied, survive filter updates)
 
     private static func mergeCurated(into parsed: inout Parsed) {
+        // Curated video-site scriptlets, so json-prune / set-constant
+        // run on the main video host even when the fetched list only
+        // targets its music/kids/no-cookie hosts (AdGuard's list does
+        // exactly that) or before any filter update. Deduped against
+        // list-provided calls for the same domain.
+        for domain in curatedScriptletDomains {
+            for call in curatedScriptlets
+            where !(parsed.domainScriptlets[domain]?.contains(call) ?? false) {
+                if parsed.domainScriptlets[domain] == nil {
+                    parsed.domainScriptletOrder.append(domain)
+                }
+                parsed.domainScriptlets[domain, default: []].append(call)
+            }
+        }
         for (domains, selectors) in curatedCosmetics {
             for domain in domains {
                 for selector in selectors
@@ -419,6 +537,26 @@ enum AdScripts {
     /// Host of the large video site whose in-stream ads the generic
     /// video rules target, assembled from parts.
     static let videoSiteHost = ["you", "tube"].joined() + ".com"
+
+    static var curatedScriptletDomains: [String] {
+        [videoSiteHost, "www." + videoSiteHost, "m." + videoSiteHost,
+         "music." + videoSiteHost,
+         videoSiteHost.replacingOccurrences(of: ".com", with: "-nocookie.com"),
+         "www." + videoSiteHost.replacingOccurrences(of: ".com",
+                                                     with: "-nocookie.com")]
+    }
+
+    static let curatedScriptlets: [ScriptletCall] = [
+        ScriptletCall(name: "json-prune", args: [
+            "playerResponse.adPlacements playerResponse.playerAds "
+                + "playerResponse.adSlots adPlacements playerAds adSlots"]),
+        ScriptletCall(name: "set-constant",
+                      args: ["ytInitialPlayerResponse.adPlacements", "undefined"]),
+        ScriptletCall(name: "set-constant",
+                      args: ["ytInitialPlayerResponse.playerAds", "undefined"]),
+        ScriptletCall(name: "set-constant",
+                      args: ["ytInitialPlayerResponse.adSlots", "undefined"]),
+    ]
 
     static let curatedCosmetics: [([String], [String])] = [
         ([videoSiteHost, "m." + videoSiteHost, "music." + videoSiteHost], [
@@ -498,6 +636,29 @@ enum AdScripts {
     /// JS, because injecting them at navigation commit is too late for
     /// scriptlets and lets ad elements paint first.
     static func documentStartScript(cosmetic: Bool) -> String {
+        // Built once per filter-text version and cached: rebuilding
+        // JSON-serialized thousands of selectors on the main thread
+        // for every tab creation and every settings-toggle refresh.
+        let signature = AdBlock.currentTextSignature()
+        cacheLock.lock()
+        if cachedScriptSignature == signature,
+           let cached = cachedScripts[cosmetic] {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+        let script = buildDocumentStartScript(cosmetic: cosmetic)
+        cacheLock.lock()
+        if cachedScriptSignature != signature {
+            cachedScripts = [:]
+            cachedScriptSignature = signature
+        }
+        cachedScripts[cosmetic] = script
+        cacheLock.unlock()
+        return script
+    }
+
+    private static func buildDocumentStartScript(cosmetic: Bool) -> String {
         let rules = parsed()
         var parts: [String] = [scriptletLibrary, extendedMatcherJS, jsonPruneScript, videoSiteScript]
 
@@ -590,7 +751,7 @@ enum AdScripts {
 
             // Extended-CSS (:has-text/:contains) via JS DOM scan.
             var extendedMap: [String: [[String]]] = [:]
-            var extendedBudget = maxExtendedPerPage * 4
+            var extendedBudget = maxExtendedPerPage
             for domain in prioritized(rules.domainExtendedOrder) {
                 guard extendedBudget > 0,
                       let entries = rules.domainExtended[domain] else { break }
@@ -622,8 +783,10 @@ enum AdScripts {
 
     /// Video-site domains first, then the rest in first-seen order.
     private static func prioritized(_ domains: [String]) -> [String] {
+        let curated = Set(curatedScriptletDomains)
         let first = domains.filter {
-            $0 == videoSiteHost || $0.hasSuffix("." + videoSiteHost)
+            curated.contains($0) || $0 == videoSiteHost
+                || $0.hasSuffix("." + videoSiteHost)
         }
         let firstSet = Set(first)
         return first + domains.filter { !firstSet.contains($0) }
@@ -1339,6 +1502,78 @@ enum AdScripts {
         },
         'trusted-replace-xhr-response': function(pattern, replacement, urlPattern) {
           window.__skylarkPrune.addReplacement('xhr', pattern, replacement, urlPattern);
+        },
+        'abort-current-inline-script': function(chain, pattern) {
+          var t = chainParent(chain); if (!t || t.obj == null) return;
+          var value;
+          try {
+            Object.defineProperty(t.obj, t.prop, {
+              configurable: true,
+              get: function() {
+                var stack = '';
+                try { throw new Error(); } catch (e) { stack = e.stack || ''; }
+                if (!pattern || matchesPattern(pattern, stack)) {
+                  throw new ReferenceError(chain);
+                }
+                return value;
+              },
+              set: function(v) { value = v; }
+            });
+          } catch (e) {}
+        },
+        'set-cookie': function(name, rawValue, path) {
+          if (!name) return;
+          var value = parseValue(rawValue);
+          if (value === undefined || value === null) value = '';
+          if (typeof value === 'object' || typeof value === 'function') value = '';
+          try {
+            document.cookie = name + '=' + encodeURIComponent(String(value)) +
+              '; path=' + (path || '/') + '; max-age=31536000; SameSite=Lax';
+          } catch (e) {}
+        },
+        'set-local-storage-item': function(name, rawValue) {
+          try {
+            var value = parseValue(rawValue);
+            localStorage.setItem(name, value === undefined ? '' : String(value));
+          } catch (e) {}
+        },
+        'set-session-storage-item': function(name, rawValue) {
+          try {
+            var value = parseValue(rawValue);
+            sessionStorage.setItem(name, value === undefined ? '' : String(value));
+          } catch (e) {}
+        },
+        'noeval': function() {
+          try {
+            window.eval = function() { throw new EvalError('eval blocked'); };
+          } catch (e) {}
+        },
+        'prevent-window-open': function(pattern) {
+          var orig = window.open;
+          window.open = function(url) {
+            if (!pattern || matchesPattern(pattern, String(url || ''))) return null;
+            return orig.apply(window, arguments);
+          };
+        },
+        'adjust-setTimeout': function(pattern, delay) {
+          var orig = window.setTimeout;
+          window.setTimeout = function(fn, ms) {
+            var src = typeof fn === 'function' ? String(fn) : String(fn);
+            if (matchesPattern(pattern, src)) {
+              return orig.call(window, fn, Number(delay) || 0);
+            }
+            return orig.apply(window, arguments);
+          };
+        },
+        'adjust-setInterval': function(pattern, delay) {
+          var orig = window.setInterval;
+          window.setInterval = function(fn, ms) {
+            var src = typeof fn === 'function' ? String(fn) : String(fn);
+            if (matchesPattern(pattern, src)) {
+              return orig.call(window, fn, Number(delay) || 0);
+            }
+            return orig.apply(window, arguments);
+          };
         }
       };
       window.__skylarkScriptlets = {

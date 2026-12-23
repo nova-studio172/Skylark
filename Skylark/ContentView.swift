@@ -18,7 +18,13 @@ struct ContentView: View {
     @State private var showDownloads = false
     @State private var showUserscripts = false
     @State private var showAI = false
-    @State private var showAddPageTo = false
+    /// AI panel opened from 翻译网站… runs its translate flow at once.
+    @State private var aiAutoTranslate = false
+    /// 将书签添加到… submenu expanded inside the page-menu popover.
+    @State private var showAddBookmarkTo = false
+    /// Guards the popover anchor: tapping the menu button to dismiss
+    /// must not immediately re-present it.
+    @State private var menuDismissedAt = Date.distantPast
     @State private var showFillCard = false
     @State private var showFillAddress = false
     @ObservedObject private var vault = Vault.shared
@@ -108,7 +114,6 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $showTabs) { TabsView(store: store).presentationDragIndicator(.visible) }
-        .sheet(isPresented: $showMenu) { menuSheet }
         .sheet(isPresented: $showShare) {
             if let url = URL(string: tab?.urlString ?? "") {
                 ShareSheet(items: [url])
@@ -126,8 +131,15 @@ struct ContentView: View {
         .sheet(isPresented: $showBookmarks) { BookmarksView(store: store) }
         .sheet(isPresented: $showDownloads) { DownloadsView(store: store) }
         .sheet(isPresented: $showUserscripts) { UserscriptsView(store: store) }
-        .sheet(isPresented: $showAI) { AIPanelView(store: store) }
-        .sheet(isPresented: $showAddPageTo) { addPageToSheet }
+        .sheet(item: Binding(
+            get: { store.pendingUserscriptInstall },
+            set: { if $0 == nil { store.cancelPendingUserscriptInstall() } })
+        ) { pending in
+            UserscriptInstallSheet(store: store, pending: pending)
+        }
+        .sheet(isPresented: $showAI, onDismiss: { aiAutoTranslate = false }) {
+            AIPanelView(store: store, autoTranslate: aiAutoTranslate)
+        }
         .sheet(isPresented: $showFillCard) { fillCardSheet }
         .sheet(isPresented: $showFillAddress) { fillAddressSheet }
         // Site-permission prompt. The isPresented setter is a no-op:
@@ -175,15 +187,9 @@ struct ContentView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            if store.settings.quickDialOnStart {
-                if store.quickDialBookmarks.isEmpty {
-                    Text("Add a page to Quick Dial from the menu and it will appear here.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 40)
-                } else {
-                    ScrollView(showsIndicators: false) {
+            if store.settings.quickDialOnStart,
+               !store.quickDialBookmarks.isEmpty {
+                ScrollView(showsIndicators: false) {
                     LazyVGrid(
                         columns: Array(repeating: GridItem(.flexible(), spacing: 12),
                                        count: 4),
@@ -216,9 +222,8 @@ struct ContentView: View {
                         }
                     }
                     .padding(.horizontal, 24)
-                    }
-                    .frame(maxHeight: 360)
                 }
+                .frame(maxHeight: 360)
             }
             Spacer()
             Spacer()
@@ -511,6 +516,11 @@ struct ContentView: View {
 
             HStack(spacing: 4) {
                 Button {
+                    // Tapping the anchor while the popover is up
+                    // dismisses it natively; don't re-present.
+                    guard Date().timeIntervalSince(menuDismissedAt) > 0.35
+                    else { return }
+                    showAddBookmarkTo = false
                     showMenu = true
                 } label: {
                     Image(systemName: "line.3.horizontal")
@@ -519,6 +529,16 @@ struct ContentView: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text("More"))
+                // Safari page menu: native popover anchored to this
+                // button at the bottom bar, compact on iPhone too
+                // (not adapted into a sheet).
+                .popover(isPresented: $showMenu, arrowEdge: .bottom) {
+                    pageMenu
+                        .presentationCompactAdaptation(.popover)
+                }
+                .onChange(of: showMenu) { _, isPresented in
+                    if !isPresented { menuDismissedAt = Date() }
+                }
 
                 Button {
                     beginEditingAddress()
@@ -651,176 +671,273 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Menu sheet (list rows, all visible, no scrolling)
+    // MARK: - Page menu (native popover, Safari-style)
+    //
+    // Presented as a SwiftUI .popover anchored to the capsule's
+    // menu button (compact adaptation forced to .popover, so iPhone
+    // gets the compact card, not a sheet), containing a native List
+    // with grouped Sections. Icon+label rows, scrollable when the
+    // full page menu exceeds the popover height. On the start page
+    // page-specific items are hidden outright, never greyed out.
 
-    private var menuSheet: some View {
-        var items: [MenuItem] = [
-            MenuItem(title: "Share", icon: "square.and.arrow.up",
-                     enabled: !(tab?.urlString.isEmpty ?? true)) {
-                showShare = true
-            },
-            MenuItem(title: store.isBookmarked(tab?.urlString ?? "")
-                        ? "Remove Bookmark" : "Add Bookmark",
-                     icon: "bookmark",
-                     enabled: !(tab?.urlString.isEmpty ?? true)) {
-                store.toggleBookmarkForSelected()
-            },
-            MenuItem(title: "Add Page to…", icon: "plus.square.on.square",
-                     enabled: !(tab?.urlString.isEmpty ?? true)) {
-                showAddPageTo = true
-            },
-            MenuItem(title: "Bookmarks", icon: "bookmark.fill") { showBookmarks = true },
-            MenuItem(title: "History", icon: "clock") { showHistory = true },
-            MenuItem(title: "Downloads", icon: "arrow.down.circle") { showDownloads = true },
-            MenuItem(title: "Find in Page", icon: "magnifyingglass") { showFind = true },
-            MenuItem(title: tab?.desktopMode == true ? "Mobile Site" : "Desktop Site",
-                     icon: "desktopcomputer") { toggleDesktopMode() },
-            MenuItem(title: "Website Settings", icon: "globe",
-                     enabled: URL(string: tab?.urlString ?? "")?.host != nil) {
-                showSiteSettings = true
-            },
-            MenuItem(title: "Download Page", icon: "arrow.down.to.line",
-                     enabled: !(tab?.urlString.isEmpty ?? true)) {
-                downloadCurrentPage()
-            },
-        ]
-        if store.settings.autofillCards, !vault.cards.isEmpty,
-           !(tab?.urlString.isEmpty ?? true) {
-            items.append(MenuItem(title: "Fill Card", icon: "creditcard") {
-                showFillCard = true
-            })
-        }
-        if store.settings.autofillAddresses, !vault.addresses.isEmpty,
-           !(tab?.urlString.isEmpty ?? true) {
-            items.append(MenuItem(title: "Fill Address", icon: "person.text.rectangle") {
-                showFillAddress = true
-            })
-        }
-        items += [
-            MenuItem(title: "Userscripts", icon: "curlybraces") { showUserscripts = true },
-            MenuItem(title: "AI", icon: "sparkles") { showAI = true },
-            MenuItem(title: "New Tab", icon: "plus") { store.addTab() },
-            MenuItem(title: "New Private Tab", icon: "eyeglasses") {
-                newPrivateTab()
-            },
-            MenuItem(title: "Settings", icon: "gearshape") { showSettings = true },
-            MenuItem(title: "Close Tab", icon: "xmark") {
-                if let id = store.selectedTabID { store.closeTab(id) }
-            },
-        ]
-        return VStack(spacing: 0) {
-            Capsule()
-                .fill(.tertiary)
-                .frame(width: 40, height: 5)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
-            if let tab, !tab.urlString.isEmpty {
-                VStack(spacing: 2) {
-                    Text(tab.title.isEmpty ? displayDomain : tab.title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    Text(displayDomain)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal)
-                .padding(.bottom, 10)
-            }
-            VStack(spacing: 0) {
-                ForEach(items) { item in
-                    Button {
-                        showMenu = false
-                        // Let the sheet dismiss before presenting another.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            item.action()
+    /// Host of the current page, nil on the start page.
+    private var pageHost: String? {
+        guard let tab, !tab.urlString.isEmpty,
+              let url = URL(string: tab.urlString),
+              url.scheme == "http" || url.scheme == "https" else { return nil }
+        return url.host
+    }
+
+    private var pageMenu: some View {
+        let host = pageHost
+        let hasPage = host != nil
+        let blockingOn = host.map {
+            store.contentBlockingEnabled(forHost: $0)
+        } ?? store.settings.adBlockEnabled
+        return List {
+            if hasPage {
+                Section {
+                    menuRow("Translate Website…", icon: "character.bubble") {
+                        aiAutoTranslate = true
+                        showAI = true
+                    }
+                    menuRow("Share", icon: "square.and.arrow.up") {
+                        showShare = true
+                    }
+                    menuRow(store.isBookmarked(tab?.urlString ?? "")
+                                ? "Remove Bookmark" : "Add to Bookmarks",
+                            icon: "bookmark") {
+                        store.toggleBookmarkForSelected()
+                    }
+                    DisclosureGroup(isExpanded: $showAddBookmarkTo) {
+                        menuRow("Desktop", icon: "house", indented: true) {
+                            // iOS gives apps no API to pin a web page
+                            // to the Home Screen; the native share
+                            // sheet is the route.
+                            showShare = true
+                            store.showToast(String(localized: "Choose Add to Home Screen in the share sheet"))
+                        }
+                        menuRow("Quick Dial", icon: "square.grid.2x2",
+                                indented: true) {
+                            store.addPageToQuickDial()
+                        }
+                        menuRow("Bookmarks", icon: "bookmark",
+                                indented: true) {
+                            if !store.isBookmarked(tab?.urlString ?? "") {
+                                store.toggleBookmarkForSelected()
+                            } else {
+                                store.showToast(String(localized: "Bookmark added"))
+                            }
                         }
                     } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: item.icon)
-                                .font(.body)
-                                .frame(width: 26)
-                            Text(LocalizedStringKey(item.title))
-                                .font(.body)
-                            Spacer()
+                        menuRowLabel("Add Bookmark to…",
+                                     icon: "plus.square.on.square")
+                    }
+                    menuRow("Find in Page", icon: "magnifyingglass") {
+                        showFind = true
+                    }
+                    pageZoomRow
+                    menuRow("Notify Me", icon: "bell.badge") {
+                        if let host {
+                            store.requestSiteNotifications(host: host)
                         }
-                        .padding(.horizontal, 20)
-                        .frame(height: 44)
-                        .contentShape(Rectangle())
-                        .opacity(item.enabled ? 1 : 0.35)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!item.enabled)
-                    if item.id != items.last?.id {
-                        Divider().padding(.leading, 60)
+                    menuRow(blockingOn
+                                ? "Turn Off Content Blockers"
+                                : "Turn On Content Blockers",
+                            icon: blockingOn ? "shield" : "shield.slash") {
+                        guard let host else { return }
+                        store.setContentBlockingEnabled(!blockingOn,
+                                                        forHost: host)
+                        store.selectedWebView?.reload()
+                    }
+                    menuRow("Hide Distracting Items", icon: "eye.slash") {
+                        startHideDistractingItems()
                     }
                 }
             }
-            Spacer(minLength: 0)
+            Section {
+                menuRow("Bookmarks", icon: "bookmark.fill") {
+                    showBookmarks = true
+                }
+                menuRow("History", icon: "clock") { showHistory = true }
+                menuRow("Downloads", icon: "arrow.down.circle") {
+                    showDownloads = true
+                }
+            }
+            Section {
+                if hasPage {
+                    menuRow(tab?.desktopMode == true
+                                ? "Mobile Site" : "Desktop Site",
+                            icon: tab?.desktopMode == true
+                                ? "iphone" : "desktopcomputer") {
+                        toggleDesktopMode()
+                    }
+                    menuRow("Website Settings", icon: "globe") {
+                        showSiteSettings = true
+                    }
+                    menuRow("Download Page", icon: "arrow.down.to.line") {
+                        downloadCurrentPage()
+                    }
+                    if store.settings.autofillCards, !vault.cards.isEmpty {
+                        menuRow("Fill Card", icon: "creditcard") {
+                            showFillCard = true
+                        }
+                    }
+                    if store.settings.autofillAddresses,
+                       !vault.addresses.isEmpty {
+                        menuRow("Fill Address",
+                                icon: "person.text.rectangle") {
+                            showFillAddress = true
+                        }
+                    }
+                }
+                menuRow("Userscripts", icon: "curlybraces") {
+                    showUserscripts = true
+                }
+                if hasPage {
+                    menuRow("AI", icon: "sparkles") {
+                        aiAutoTranslate = false
+                        showAI = true
+                    }
+                }
+            }
+            Section {
+                menuRow("New Tab", icon: "plus") { store.addTab() }
+                menuRow("New Private Tab", icon: "eyeglasses") {
+                    newPrivateTab()
+                }
+                menuRow("Settings", icon: "gearshape") {
+                    showSettings = true
+                }
+                menuRow("Close Tab", icon: "xmark") {
+                    if let id = store.selectedTabID {
+                        store.closeTab(id)
+                    }
+                }
+            }
         }
-        // Tall fixed detent: every row fits without scrolling
-        // (17 rows x 44pt + header).
-        .presentationDetents([.height(864), .large])
-        .presentationDragIndicator(.hidden)
+        .listStyle(.plain)
+        .tint(.primary)
+        .frame(width: menuWidth, height: menuHeight(hasPage: hasPage))
+        .animation(.easeInOut(duration: 0.2), value: showAddBookmarkTo)
     }
 
-    struct MenuItem: Identifiable {
-        let title: String
-        let icon: String
-        var enabled: Bool = true
-        let action: () -> Void
-        var id: String { title + icon }
+    /// Compact popover size: wide enough for the longest row,
+    /// tall enough for the rows present, capped so it stays a
+    /// popover card anchored at the bottom bar and the List
+    /// scrolls for the rest.
+    private var menuWidth: CGFloat {
+        let screenWidth = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen.bounds.width }
+            .first ?? 390
+        return min(330, screenWidth - 24)
     }
 
-    // MARK: - Add Page to…
-
-    private var addPageToSheet: some View {
-        NavigationStack {
-            List {
-                Button {
-                    showAddPageTo = false
-                    // iOS gives apps no API to pin a web page to the
-                    // Home Screen; the share sheet is the route.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        showShare = true
-                        store.showToast(String(localized: "Choose Add to Home Screen in the share sheet"))
-                    }
-                } label: {
-                    Label("Home Screen", systemImage: "house")
-                }
-                Button {
-                    store.addPageToQuickDial()
-                    showAddPageTo = false
-                } label: {
-                    Label("Quick Dial", systemImage: "square.grid.2x2")
-                }
-                Button {
-                    if !store.isBookmarked(tab?.urlString ?? "") {
-                        store.toggleBookmarkForSelected()
-                    } else {
-                        store.showToast(String(localized: "Bookmark added"))
-                    }
-                    showAddPageTo = false
-                } label: {
-                    Label("Bookmarks", systemImage: "bookmark")
-                }
-                Button {
-                    store.addPageToReadingList()
-                    showAddPageTo = false
-                } label: {
-                    Label("Reading List", systemImage: "eyeglasses")
-                }
+    private func menuHeight(hasPage: Bool) -> CGFloat {
+        let screenHeight = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }
+            .first ?? 800
+        var rows = 8 // Bookmarks/History/Downloads/Userscripts + last group
+        if hasPage {
+            rows += 14 // page group (9) + Desktop/Website/Download/AI + 1
+            if showAddBookmarkTo { rows += 3 }
+            if store.settings.autofillCards, !vault.cards.isEmpty {
+                rows += 1
             }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Add Page to…")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showAddPageTo = false }
-                }
+            if store.settings.autofillAddresses, !vault.addresses.isEmpty {
+                rows += 1
             }
         }
-        .presentationDetents([.height(340)])
+        return min(screenHeight * 0.72, CGFloat(rows) * 46 + 24)
+    }
+
+    private func menuRowLabel(_ title: String, icon: String,
+                              indented: Bool = false) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .frame(width: 26)
+            Text(LocalizedStringKey(title))
+            Spacer()
+        }
+        .padding(.leading, indented ? 40 : 0)
+        .foregroundStyle(.primary)
+        .contentShape(Rectangle())
+    }
+
+    /// One menu row. Tapping dismisses the popover first, then runs
+    /// the action after the dismissal so native sheets/alerts the
+    /// action presents are not swallowed by the popover.
+    private func menuRow(_ title: String, icon: String,
+                         indented: Bool = false,
+                         action: @escaping () -> Void) -> some View {
+        Button {
+            showMenu = false
+            showAddBookmarkTo = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                action()
+            }
+        } label: {
+            menuRowLabel(title, icon: icon, indented: indented)
+        }
+    }
+
+    /// 页面缩放： native Stepper over Safari's zoom steps, applied
+    /// to the current tab's webView.pageZoom. The popover stays
+    /// open while stepping; tapping the percentage resets to 100%.
+    private var pageZoomRow: some View {
+        let zoom = tab?.pageZoom ?? 1
+        return HStack(spacing: 14) {
+            Image(systemName: "textformat.size")
+                .frame(width: 26)
+            Text("Page Zoom")
+            Spacer()
+            Button {
+                if let id = store.selectedTabID {
+                    store.setPageZoom(1, for: id)
+                }
+            } label: {
+                Text("\(Int((zoom * 100).rounded()))%")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            Stepper {
+                EmptyView()
+            } onIncrement: {
+                stepPageZoom(by: 1)
+            } onDecrement: {
+                stepPageZoom(by: -1)
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+        .foregroundStyle(.primary)
+    }
+
+    private func stepPageZoom(by offset: Int) {
+        guard let tab else { return }
+        let steps: [Double] = [0.5, 0.75, 0.85, 1, 1.15, 1.25,
+                               1.5, 1.75, 2, 2.5, 3]
+        let current = steps.indices.min {
+            abs(steps[$0] - tab.pageZoom) < abs(steps[$1] - tab.pageZoom)
+        } ?? 3
+        let next = min(max(current + offset, 0), steps.count - 1)
+        store.setPageZoom(steps[next], for: tab.id)
+    }
+
+    /// 隐藏干扰项目： inject the tap-to-hide element picker into
+    /// the current page (see WebViewConfigurator). Picked selectors
+    /// come back through the skylarkHideElement message handler
+    /// and are stored per-host by the store.
+    private func startHideDistractingItems() {
+        store.selectedWebView?.evaluateJavaScript(
+            WebViewConfigurator.hideDistractingItemsScript(
+                tapText: String(localized: "Tap an item to hide it"),
+                hideText: String(localized: "Hide"),
+                cancelText: String(localized: "Cancel"),
+                doneText: String(localized: "Done")),
+            in: nil, in: .page) { _ in }
     }
 
     // MARK: - Fill card / address

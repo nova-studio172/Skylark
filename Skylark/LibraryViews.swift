@@ -303,8 +303,18 @@ struct UserscriptsView: View {
             List {
                 ForEach(store.userscripts) { script in
                     HStack {
+                        UserscriptIconView(iconURL: script.iconURL, size: 32)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(script.name.isEmpty ? String(localized: "Untitled Script") : script.name)
+                            if script.version != nil || script.author != nil {
+                                Text([script.version.map { "v\($0)" },
+                                      script.author]
+                                    .compactMap { $0 }
+                                    .joined(separator: " · "))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
                             Text(script.match.isEmpty ? "*" : script.match)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -396,6 +406,192 @@ struct UserscriptEditor: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Script icon from @icon: http(s) URL, data: URI, or a
+/// placeholder glyph when absent/unloadable.
+struct UserscriptIconView: View {
+    let iconURL: String?
+    var size: CGFloat = 56
+
+    var body: some View {
+        Group {
+            if let iconURL, iconURL.hasPrefix("data:"),
+               let comma = iconURL.firstIndex(of: ","),
+               let data = Data(base64Encoded:
+                   String(iconURL[iconURL.index(after: comma)...])),
+               let image = UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else if let iconURL,
+                      let url = URL(string: iconURL),
+                      url.scheme == "http" || url.scheme == "https" {
+                AsyncImage(url: url) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    placeholder
+                }
+            } else {
+                placeholder
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.22))
+    }
+
+    private var placeholder: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.22)
+                .fill(Color.accentColor.opacity(0.15))
+            Image(systemName: "curlybraces")
+                .font(.system(size: size * 0.45))
+                .foregroundStyle(Color.accentColor)
+        }
+    }
+}
+
+/// Install sheet for a fetched *.user.js (Greasy Fork /
+/// OpenUserJS / raw). Presented from ContentView when
+/// store.pendingUserscriptInstall is set; Install/Cancel clear it.
+struct UserscriptInstallSheet: View {
+    @ObservedObject var store: BrowserStore
+    let pending: PendingUserscriptInstall
+    @State private var tab = 0 // 0 = overview, 1 = source
+
+    private var script: Userscript { pending.script }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "curlybraces")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 40, height: 40)
+                    .background(Color.accentColor.opacity(0.15),
+                                in: RoundedRectangle(cornerRadius: 10))
+                Text("Userscripts")
+                    .font(.title3.weight(.semibold))
+                Spacer()
+            }
+            .padding(.horizontal)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
+
+            Picker("", selection: $tab) {
+                Text("Overview").tag(0)
+                Text("Source Code").tag(1)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+
+            if tab == 0 {
+                overview
+            } else {
+                ScrollView([.vertical, .horizontal]) {
+                    Text(script.code)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+            }
+
+            HStack(spacing: 12) {
+                Button("Cancel") {
+                    store.cancelPendingUserscriptInstall()
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity)
+                Button("Install") {
+                    store.installPendingUserscript()
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity)
+            }
+            .controlSize(.large)
+            .padding()
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var overview: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 14) {
+                    UserscriptIconView(iconURL: script.iconURL, size: 60)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(script.name)
+                            .font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let version = script.version {
+                            detailRow("Version", "v\(version)")
+                        }
+                        if let author = script.author {
+                            detailRow("Author", author)
+                        }
+                    }
+                    Spacer()
+                }
+                if let description = script.scriptDescription,
+                   !description.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Description")
+                            .font(.subheadline.weight(.semibold))
+                        Text(description)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let matches = script.matches, !matches.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Matches")
+                            .font(.subheadline.weight(.semibold))
+                        ForEach(Array(matches.enumerated()),
+                                id: \.offset) { _, pattern in
+                            Text(pattern)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
+                if let sourceURL = script.sourceURL {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Source")
+                            .font(.subheadline.weight(.semibold))
+                        Text(sourceURL)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Text("Malicious scripts may act against your wishes and violate your privacy! You should only install scripts from sources you trust.")
+                        .font(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .background(Color.orange.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 12))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+        }
+    }
+
+    private func detailRow(_ label: LocalizedStringKey,
+                           _ value: String) -> some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.caption.weight(.medium))
+                .lineLimit(1)
         }
     }
 }

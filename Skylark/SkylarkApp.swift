@@ -35,7 +35,11 @@ struct SkylarkApp: App {
                     // in a fresh tab, like Safari.
                     guard let scheme = url.scheme?.lowercased(),
                           scheme == "http" || scheme == "https" else { return }
-                    store.addTab(url: url)
+                    if UserscriptParser.isUserscriptURL(url) {
+                        store.beginUserscriptInstall(url: url)
+                    } else {
+                        store.addTab(url: url)
+                    }
                 }
         }
     }

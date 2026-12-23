@@ -62,6 +62,20 @@ final class BrowserStore: ObservableObject {
     @Published var permissionDefaults: [String: String] = [:]
     @Published var pendingPermission: PendingPermissionRequest?
     @Published var pendingPasswordSave: PendingPasswordSave?
+    /// Per-site content-blocking exception: normalized host -> whether
+    /// content blockers are on for that site. Missing = follow the
+    /// global Settings toggle. Set from the page menu
+    /// (关闭/开启内容拦截器).
+    @Published var contentBlockingOverrides: [String: Bool] = [:]
+    /// Elements hidden via 隐藏干扰项目： normalized host -> CSS
+    /// selectors, re-applied cosmetically on every load of that host.
+    @Published var hiddenElementSelectors: [String: [String]] = [:]
+    /// Fetched *.user.js waiting on the install sheet.
+    @Published var pendingUserscriptInstall: PendingUserscriptInstall?
+    /// URLs queued before the tab's web view exists. Published:
+    /// ContentView decides start page vs web view from this, so
+    /// consuming a pending load must re-render it.
+    @Published var pendingLoads: [UUID: URL] = [:]
 
     let settings = Settings()
     private(set) var webViews: [UUID: WKWebView] = [:]
@@ -69,6 +83,13 @@ final class BrowserStore: ObservableObject {
     private var permissionQueue: [PendingPermissionRequest] = []
     private var lastPreloadedURL: String?
     private var foregroundObserver: NSObjectProtocol?
+    private var lifecycleObservers: [NSObjectProtocol] = []
+    private var refreshTask: Task<Void, Never>?
+    private var persistTask: Task<Void, Never>?
+    private var persistGeneration = 0
+    // Written from the background persist queue under persistLock.
+    nonisolated(unsafe) private var persistWrittenGeneration = 0
+    nonisolated private let persistLock = NSLock()
 
     var selectedTab: BrowserTab? {
         tabs.first { $0.id == selectedTabID }
@@ -84,6 +105,10 @@ final class BrowserStore: ObservableObject {
     }
 
     init() {
+        // Evict any legacy multi-MB filter text from UserDefaults
+        // before anything else reads/writes defaults: that oversized
+        // value poisoned every settings write (see AdBlock).
+        AdBlock.migrateLegacyFilterCache()
         loadPersisted()
         if tabs.isEmpty {
             addTab()
@@ -102,7 +127,23 @@ final class BrowserStore: ObservableObject {
                 }
             }
         }
+        // Flush everything when the app backgrounds or terminates, so
+        // quitting right after changing a setting cannot lose it to
+        // UserDefaults' asynchronous cfprefsd flush. (scenePhase is
+        // not observable from here; these notifications are the
+        // equivalent lifecycle points.)
+        for name in [UIApplication.didEnterBackgroundNotification,
+                     UIApplication.willTerminateNotification] {
+            lifecycleObservers.append(NotificationCenter.default.addObserver(
+                forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.flushPersistence() }
+            })
+        }
         if settings.adBlockEnabled {
+            // Parse rules + build injected scripts + look up/compile
+            // the content rule list in the background at launch, so
+            // first page load and opening Settings stay responsive.
+            AdBlock.prewarm()
             Task { @MainActor in
                 if await AdBlock.updateIfStale(settings: settings) {
                     refreshAllWebViews()
@@ -111,20 +152,50 @@ final class BrowserStore: ObservableObject {
         }
     }
 
-    // MARK: - Tabs
-
-    func addTab(private isPrivate: Bool = false, url: URL? = nil) {
-        var tab = BrowserTab()
-        tab.isPrivate = isPrivate
-        tabs.append(tab)
-        selectedTabID = tab.id
-        if let url {
-            pendingLoads[tab.id] = url
-        }
+    /// Synchronous flush of settings + library data to disk.
+    func flushPersistence() {
+        persistNow()
+        settings.flush()
+        defaults.synchronize()
     }
 
-    /// URLs queued before the tab's web view exists.
-    var pendingLoads: [UUID: URL] = [:]
+    // MARK: - Tabs
+
+    /// Creates and selects a tab. The destination URL is recorded
+    /// on the tab (and queued) BEFORE the tab is published or
+    /// selected: ContentView shows the start page while urlString
+    /// is empty and no load is pending, so publishing first let a
+    /// progress update flip the new tab back to the start page,
+    /// pulling its web view out of the hierarchy before the load
+    /// committed — the blank-new-tab bug.
+    /// `queueLoad` is false for popup tabs, where WebKit loads the
+    /// request into the web view returned from createWebViewWith.
+    @discardableResult
+    func addTab(private isPrivate: Bool = false, url: URL? = nil,
+                queueLoad: Bool = true,
+                desktopMode: Bool = false) -> BrowserTab {
+        var tab = BrowserTab()
+        tab.isPrivate = isPrivate
+        tab.desktopMode = desktopMode
+        if let url {
+            tab.urlString = url.absoluteString
+            if queueLoad { pendingLoads[tab.id] = url }
+        }
+        tabs.append(tab)
+        selectedTabID = tab.id
+        return tab
+    }
+
+    /// Coordinators for popup web views created in
+    /// createWebViewWith, retained until SwiftUI adopts the web
+    /// view and installs its own coordinator as delegate.
+    var popupCoordinators: [UUID: WebView.Coordinator] = [:]
+
+    func adoptPopup(webView: WKWebView, coordinator: WebView.Coordinator,
+                    for tabID: UUID) {
+        webViews[tabID] = webView
+        popupCoordinators[tabID] = coordinator
+    }
 
     func selectTab(_ id: UUID) {
         selectedTabID = id // didSet stamps lastUsedAt
@@ -141,6 +212,7 @@ final class BrowserStore: ObservableObject {
     func closeTab(_ id: UUID) {
         webViews[id]?.stopLoading()
         webViews[id] = nil
+        popupCoordinators[id] = nil
         pendingLoads[id] = nil
         tabs.removeAll { $0.id == id }
         if selectedTabID == id {
@@ -168,6 +240,7 @@ final class BrowserStore: ObservableObject {
         for tab in stale {
             webViews[tab.id]?.stopLoading()
             webViews[tab.id] = nil
+            popupCoordinators[tab.id] = nil
             pendingLoads[tab.id] = nil
         }
         let staleIDs = Set(stale.map(\.id))
@@ -205,6 +278,11 @@ final class BrowserStore: ObservableObject {
             url = settings.engine(isPrivate: tab.isPrivate).searchURL(trimmed)
             isSearch = true
         }
+        // A *.user.js address opens the install sheet, not a page.
+        if UserscriptParser.isUserscriptURL(url) {
+            beginUserscriptInstall(url: url)
+            return
+        }
         if isSearch, !tab.isPrivate {
             recordRecentSearch(trimmed)
         }
@@ -224,6 +302,10 @@ final class BrowserStore: ObservableObject {
 
     func openInNewTab(_ urlString: String, private isPrivate: Bool = false) {
         guard let url = URL(string: urlString) else { return }
+        if UserscriptParser.isUserscriptURL(url) {
+            beginUserscriptInstall(url: url)
+            return
+        }
         addTab(private: isPrivate, url: url)
     }
 
@@ -320,6 +402,91 @@ final class BrowserStore: ObservableObject {
         else { return }
         bookmarks[index].quickDial = !(bookmarks[index].quickDial == true)
         persist()
+    }
+
+    // MARK: - Page menu (zoom / content blockers / hide items / notify)
+
+    /// Page-menu zoom stepper: remember the zoom on the tab and
+    /// apply it to its live web view immediately.
+    func setPageZoom(_ zoom: Double, for tabID: UUID) {
+        let clamped = min(max(zoom, 0.5), 3)
+        updateTab(tabID) { $0.pageZoom = clamped }
+        webViews[tabID]?.pageZoom = clamped
+    }
+
+    /// Whether content blockers run on `host`: the per-site
+    /// exception when one is set, else the global toggle.
+    func contentBlockingEnabled(forHost host: String) -> Bool {
+        if let normalized = Vault.normalizedHost(host),
+           let override = contentBlockingOverrides[normalized] {
+            return override
+        }
+        return settings.adBlockEnabled
+    }
+
+    /// Record a per-site content-blocking exception and rebuild the
+    /// injected scripts / rule lists on live web views. The caller
+    /// reloads the page so the change is visible at once.
+    func setContentBlockingEnabled(_ enabled: Bool, forHost host: String) {
+        guard let normalized = Vault.normalizedHost(host) else { return }
+        contentBlockingOverrides[normalized] = enabled
+        if let data = try? JSONEncoder().encode(contentBlockingOverrides) {
+            defaults.set(data, forKey: "contentBlockingOverrides")
+        }
+        refreshAllWebViews()
+        showToast(enabled
+            ? String(localized: "Content blockers turned on for this site")
+            : String(localized: "Content blockers turned off for this site"))
+    }
+
+    func hiddenSelectors(forHost host: String) -> [String] {
+        guard let normalized = Vault.normalizedHost(host) else { return [] }
+        return hiddenElementSelectors[normalized] ?? []
+    }
+
+    /// Store one selector picked by 隐藏干扰项目. Page JS can post to
+    /// the handler too, so the selector is length-capped and must not
+    /// carry CSS-rule syntax — it is only ever used as a selector.
+    @discardableResult
+    func addHiddenSelector(_ selector: String, forHost host: String) -> Bool {
+        guard let normalized = Vault.normalizedHost(host) else { return false }
+        let cleaned = selector.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, cleaned.count <= 500,
+              !cleaned.contains(where: { "{};<>".contains($0) })
+        else { return false }
+        var selectors = hiddenElementSelectors[normalized] ?? []
+        if !selectors.contains(cleaned) {
+            selectors.append(cleaned)
+            hiddenElementSelectors[normalized] = selectors
+            if let data = try? JSONEncoder().encode(hiddenElementSelectors) {
+                defaults.set(data, forKey: "hiddenElementSelectors")
+            }
+        }
+        showToast(String(localized: "Item hidden"))
+        return true
+    }
+
+    /// 通知我 from the page menu: run the site-notification
+    /// permission flow (site prompt if undecided, then the iOS
+    /// authorization) for the current site and report the outcome.
+    /// A stored site denial cannot be re-asked from here, so point
+    /// at Website Settings instead of failing silently.
+    func requestSiteNotifications(host: String) {
+        Task { @MainActor in
+            let allowed = await authorizePermission(
+                host: host, kind: "notifications")
+            if allowed {
+                showToast(String(localized: "Notifications on for this site"))
+                // Refresh the page shim's Notification.permission.
+                selectedWebView?.evaluateJavaScript(
+                    "navigator.permissions && navigator.permissions.query({name: 'notifications'})",
+                    in: nil, in: .page) { _ in }
+            } else if permissionDecision(host: host, kind: "notifications") == "deny" {
+                showToast(String(localized: "Notifications are off for this site. Turn them on in Website Settings."))
+            }
+            // Otherwise authorizePermission already toasted the
+            // system-permission reason, or the user just declined.
+        }
     }
 
     // MARK: - Site permissions
@@ -790,11 +957,92 @@ final class BrowserStore: ObservableObject {
         refreshAllWebViews()
     }
 
-    /// Rebuild injected scripts / UA / content rules on every live web view.
+    private var fetchingUserscriptURL: String?
+
+    /// Fetch a *.user.js URL (navigation to it was cancelled in
+    /// WebView) and present the install sheet with its metadata.
+    func beginUserscriptInstall(url: URL) {
+        guard fetchingUserscriptURL != url.absoluteString else { return }
+        fetchingUserscriptURL = url.absoluteString
+        Task { @MainActor in
+            defer { fetchingUserscriptURL = nil }
+            var request = URLRequest(url: url)
+            request.setValue("text/plain, */*",
+                             forHTTPHeaderField: "Accept")
+            request.timeoutInterval = 30
+            guard let (data, response) = try? await URLSession.shared
+                    .data(for: request),
+                  (response as? HTTPURLResponse).map({
+                      (200..<300).contains($0.statusCode)
+                  }) ?? true,
+                  data.count <= 5_000_000,
+                  let code = String(data: data, encoding: .utf8)
+                      ?? String(data: data, encoding: .isoLatin1),
+                  !code.trimmingCharacters(in: .whitespacesAndNewlines)
+                      .isEmpty
+            else {
+                showToast(String(localized: "Failed to load userscript"))
+                return
+            }
+            // Redirects (Greasy Fork → CDN) change the final URL;
+            // keep the URL the user actually navigated to as the
+            // source, so reinstalling from the same link dedupes.
+            let script = UserscriptParser.parse(code: code, sourceURL: url)
+            pendingUserscriptInstall = PendingUserscriptInstall(
+                script: script,
+                isUpdate: existingUserscript(for: script) != nil)
+        }
+    }
+
+    /// Same source URL, or same name (case-insensitive).
+    private func existingUserscript(for script: Userscript) -> Userscript? {
+        userscripts.first {
+            ($0.sourceURL != nil && $0.sourceURL == script.sourceURL)
+                || $0.name.caseInsensitiveCompare(script.name)
+                    == .orderedSame
+        }
+    }
+
+    func installPendingUserscript() {
+        guard let pending = pendingUserscriptInstall else { return }
+        pendingUserscriptInstall = nil
+        var script = pending.script
+        script.enabled = true
+        let isUpdate: Bool
+        if let existing = existingUserscript(for: script) {
+            script.id = existing.id
+            isUpdate = true
+        } else {
+            isUpdate = false
+        }
+        saveUserscript(script)
+        let message = isUpdate
+            ? String(localized: "Userscript updated")
+            : String(localized: "Userscript installed")
+        showToast(message + ": \(script.name)")
+    }
+
+    func cancelPendingUserscriptInstall() {
+        pendingUserscriptInstall = nil
+    }
+
+    /// Rebuild injected scripts / UA / content rules on every live web
+    /// view. Coalesced: settings toggles fire this per change (and
+    /// several toggles in a row, or a toggle + onChange pair, fired
+    /// it repeatedly), each time rebuilding user scripts for every
+    /// tab on the main thread. A 120 ms trailing debounce collapses
+    /// bursts into one rebuild; script/rule changes take effect on
+    /// next navigation either way.
     func refreshAllWebViews() {
-        for (id, webView) in webViews {
-            guard let tab = tabs.first(where: { $0.id == id }) else { continue }
-            WebViewConfigurator.apply(to: webView, tab: tab, store: self)
+        refreshTask?.cancel()
+        refreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled, let self else { return }
+            for (id, webView) in self.webViews {
+                guard let tab = self.tabs.first(where: { $0.id == id })
+                else { continue }
+                WebViewConfigurator.apply(to: webView, tab: tab, store: self)
+            }
         }
     }
 
@@ -819,6 +1067,14 @@ final class BrowserStore: ObservableObject {
         if let data = defaults.data(forKey: "userscripts"),
            let value = try? decoder.decode([Userscript].self, from: data) { userscripts = value }
         recentSearches = defaults.stringArray(forKey: "recentSearches") ?? []
+        if let data = defaults.data(forKey: "contentBlockingOverrides"),
+           let value = try? decoder.decode([String: Bool].self, from: data) {
+            contentBlockingOverrides = value
+        }
+        if let data = defaults.data(forKey: "hiddenElementSelectors"),
+           let value = try? decoder.decode([String: [String]].self, from: data) {
+            hiddenElementSelectors = value
+        }
         if let data = defaults.data(forKey: "sitePermissionDefaults"),
            let value = try? decoder.decode([String: String].self, from: data) {
             permissionDefaults = value
@@ -837,12 +1093,53 @@ final class BrowserStore: ObservableObject {
         }
     }
 
+    /// Coalesced persistence. The old version JSON-encoded bookmarks,
+    /// 500 history entries, downloads (incl. resume data) and
+    /// userscripts on the main thread on EVERY call — every
+    /// navigation's history record and every download progress
+    /// update. Now calls within 400 ms collapse into one encode on a
+    /// background queue; `flushPersistence()` (background/terminate)
+    /// writes synchronously, so nothing is lost on quit.
     func persist() {
+        persistGeneration += 1
+        let generation = persistGeneration
+        let snapshot = (bookmarks, history, downloads, userscripts)
+        persistTask?.cancel()
+        persistTask = Task.detached(priority: .utility) { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.writePersisted(snapshot, generation: generation)
+        }
+    }
+
+    /// Immediate synchronous write (lifecycle flush).
+    func persistNow() {
+        persistTask?.cancel()
+        persistTask = nil
+        persistGeneration += 1
+        writePersisted((bookmarks, history, downloads, userscripts),
+                       generation: persistGeneration)
+    }
+
+    private nonisolated func writePersisted(
+        _ snapshot: ([Bookmark], [HistoryEntry], [DownloadItem], [Userscript]),
+        generation: Int) {
         let encoder = JSONEncoder()
-        if let data = try? encoder.encode(bookmarks) { defaults.set(data, forKey: "bookmarks") }
-        if let data = try? encoder.encode(history) { defaults.set(data, forKey: "history") }
-        if let data = try? encoder.encode(downloads) { defaults.set(data, forKey: "downloads") }
-        if let data = try? encoder.encode(userscripts) { defaults.set(data, forKey: "userscripts") }
+        let defaults = UserDefaults.standard
+        let encoded: [(String, Data?)] = [
+            ("bookmarks", try? encoder.encode(snapshot.0)),
+            ("history", try? encoder.encode(snapshot.1)),
+            ("downloads", try? encoder.encode(snapshot.2)),
+            ("userscripts", try? encoder.encode(snapshot.3)),
+        ]
+        persistLock.lock()
+        defer { persistLock.unlock() }
+        // A slower older encode must never overwrite a newer write.
+        guard generation > persistWrittenGeneration else { return }
+        persistWrittenGeneration = generation
+        for (key, data) in encoded {
+            if let data { defaults.set(data, forKey: key) }
+        }
     }
 
     func clearHistory() {

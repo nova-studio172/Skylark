@@ -20,9 +20,6 @@ struct SettingsView: View {
     @State private var exportFilename = ""
     @State private var exportingFile = false
     @State private var showExportSuccess = false
-    @State private var exportingBackup = false
-    @State private var importingBackup = false
-    @State private var backupText = ""
     @State private var confirmClearHistory = false
     @State private var confirmClearWebsiteData = false
 
@@ -49,8 +46,6 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("AI Model Services")
-                } footer: {
-                    Text("The first enabled provider with an enabled API key answers AI requests.")
                 }
 
                 Section("Search") {
@@ -203,26 +198,6 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("History & Website Data")
-                } footer: {
-                    Text("Import and export use Safari's browsing-data format (ZIP with bookmarks, history, passwords and payment cards). Exporting passwords or cards requires Face ID.")
-                }
-
-                Section {
-                    Button("Export Backup") {
-                        do {
-                            backupText = try DataTransfer.backupJSON(from: store)
-                            exportingBackup = true
-                        } catch {
-                            dataStatus = error.localizedDescription
-                        }
-                    }
-                    Button("Import Backup") {
-                        importingBackup = true
-                    }
-                } header: {
-                    Text("Skylark Backup")
-                } footer: {
-                    Text("A backup includes bookmarks, history, userscripts and settings — never passwords, cards or AI API keys.")
                 }
             }
             .navigationTitle("Settings")
@@ -254,31 +229,6 @@ struct SettingsView: View {
                 case .success:
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                         showExportSuccess = true
-                    }
-                case .failure(let error):
-                    if (error as NSError).code != NSUserCancelledError {
-                        dataStatus = error.localizedDescription
-                    }
-                }
-            }
-            .fileExporter(isPresented: $exportingBackup,
-                          document: TextFileDocument(text: backupText),
-                          contentType: .json,
-                          defaultFilename: "Skylark Backup") { result in
-                if case .failure(let error) = result,
-                   (error as NSError).code != NSUserCancelledError {
-                    dataStatus = error.localizedDescription
-                }
-            }
-            .fileImporter(isPresented: $importingBackup,
-                          allowedContentTypes: [.json, .plainText]) { result in
-                switch result {
-                case .success(let url):
-                    do {
-                        dataStatus = try DataTransfer.importBackup(from: url,
-                                                                   into: store).message
-                    } catch {
-                        dataStatus = error.localizedDescription
                     }
                 case .failure(let error):
                     if (error as NSError).code != NSUserCancelledError {
@@ -386,7 +336,7 @@ struct ExportDataSheet: View {
     @ObservedObject var store: BrowserStore
     @ObservedObject private var vault = Vault.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var selected: Set<SafariExportKind> = [.bookmarks, .history, .browserSettings]
+    @State private var selected: Set<SafariExportKind> = Set(SafariExportKind.allCases)
     let onSave: (Set<SafariExportKind>) -> Void
 
     var body: some View {
@@ -419,6 +369,7 @@ struct ExportDataSheet: View {
                               count: nil)
                 }
                 .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
 
                 Button {
                     onSave(selected)
@@ -437,8 +388,10 @@ struct ExportDataSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
+            .background(Color(.systemBackground))
         }
         .presentationDetents([.large])
+        .presentationBackground(Color(.systemBackground))
     }
 
     private func exportRow(_ kind: SafariExportKind, icon: String,
@@ -508,7 +461,10 @@ struct ExportSuccessSheet: View {
             .controlSize(.large)
         }
         .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemBackground))
         .presentationDetents([.height(380)])
+        .presentationBackground(Color(.systemBackground))
     }
 }
 
@@ -727,7 +683,7 @@ struct ProviderEditView: View {
             } header: {
                 Text("API Keys")
             } footer: {
-                Text("Enabled \(keys.filter(\.enabled).count) of \(keys.count). Key values are stored in the Keychain, never in backups.")
+                Text("Enabled \(keys.filter(\.enabled).count) of \(keys.count)")
             }
 
             Section {
@@ -775,8 +731,6 @@ struct ProviderEditView: View {
                 }
             } header: {
                 Text("Model Check")
-            } footer: {
-                Text("Fetch Models reads the provider's /models list; Test Connection sends a one-word chat request with the first enabled key.")
             }
 
             Section {
@@ -919,8 +873,6 @@ struct SearchSettingsView: View {
                         store.clearRecentSearches()
                     }
                 }
-            } footer: {
-                Text("Suggestions are fetched from the search engine as you type. Preloading warms the top suggested result so opening it is faster; it never runs in private tabs.")
             }
         }
         .navigationTitle("Search")
@@ -983,8 +935,6 @@ struct AutofillView: View {
                 }
             } header: {
                 Text("Credit Cards")
-            } footer: {
-                Text("Cards are stored in the Keychain. Showing or editing a card number requires Face ID.")
             }
 
             Section {
@@ -1029,8 +979,6 @@ struct AutofillView: View {
                 }
             } header: {
                 Text("Passwords")
-            } footer: {
-                Text("When you sign in, Skylark offers to save the password in the Keychain and fills it on later visits.")
             }
         }
         .navigationTitle("AutoFill")
@@ -1290,8 +1238,6 @@ struct DownloadsSettingsView: View {
                     }
                 }
                 .disabled(!settings.segmentedDownloadsEnabled)
-            } footer: {
-                Text("Files over 5 MB from servers that support ranges download in parallel segments in the background, with progress in a Live Activity. Other downloads use a single background connection.")
             }
 
             Section {
@@ -1304,8 +1250,6 @@ struct DownloadsSettingsView: View {
                 .labelsHidden()
             } header: {
                 Text("Location")
-            } footer: {
-                Text("iCloud Drive uses Skylark's iCloud container when available and falls back to the private folder otherwise. On My iPhone saves to Skylark's Documents folder, visible in Files when file sharing is enabled for the app.")
             }
         }
         .navigationTitle("Downloads")
@@ -1416,8 +1360,7 @@ struct ExceptionWebsitesView: View {
             if store.exceptionHosts.isEmpty {
                 ContentUnavailableView(
                     "No Exception Websites",
-                    systemImage: "globe",
-                    description: Text("When you change a permission or the desktop setting for a specific website, it will appear here."))
+                    systemImage: "globe")
             }
             ForEach(store.exceptionHosts, id: \.self) { host in
                 NavigationLink {
@@ -1609,8 +1552,6 @@ struct ContentBlockingView: View {
             Section {
                 Toggle("Content Blocking", isOn: $settings.adBlockEnabled)
                     .font(.headline)
-            } footer: {
-                Text("Blocks ads, trackers and malicious content while you browse. Reload the page after changing these settings.")
             }
 
             Section {
@@ -1620,10 +1561,6 @@ struct ContentBlockingView: View {
                         .foregroundStyle(.secondary)
                     Text("Based on AdGuard")
                         .font(.headline)
-                    Text("Filter lists from AdGuard, updated automatically when stale.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
@@ -1688,15 +1625,8 @@ struct ContentBlockingView: View {
                 if let filterStatus {
                     Text(filterStatus).font(.footnote).foregroundStyle(.secondary)
                 }
-                TextField("Filter Update URL", text: $settings.filterUpdateURL)
-                    .autocapitalization(.none)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .font(.footnote)
             } header: {
                 Text("Filters")
-            } footer: {
-                Text("The update URL is an additional filter list fetched together with the built-in AdGuard categories.")
             }
         }
         .navigationTitle("Content Blocking")
@@ -1766,8 +1696,6 @@ struct TrackingProtectionView: View {
                                isOn: $settings.hideSearchQueries)
                 trackingToggle("Ask Websites Not to Track Me",
                                isOn: $settings.askNotToTrack)
-            } footer: {
-                Text("Tracking parameters such as utm_source are removed from links. Hiding search queries keeps your search terms out of the address other sites can see.")
             }
         }
         .navigationTitle("Tracking Protection")
@@ -1823,8 +1751,6 @@ struct LanguageFiltersView: View {
                     }
                     .buttonStyle(.plain)
                 }
-            } footer: {
-                Text("AdGuard language-specific filter lists for sites in these languages, in addition to the general lists.")
             }
         }
         .listStyle(.insetGrouped)
@@ -1890,16 +1816,9 @@ struct SecureDNSView: View {
                     }
                 } header: {
                     Text("Provider")
-                } footer: {
-                    Text("For example https://dns.adguard-dns.com/dns-query or https://cloudflare-dns.com/dns-query.")
                 }
             }
 
-            Section {
-                Text("Skylark resolves names through the configured provider ahead of navigation and search suggestions to warm caches and check reachability. Pages themselves still use the system resolver, which iOS does not let apps replace.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
         }
         .navigationTitle("Secure DNS")
         .navigationBarTitleDisplayMode(.inline)

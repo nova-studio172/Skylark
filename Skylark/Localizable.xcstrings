@@ -1,16 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "A backup includes bookmarks, history, userscripts and settings — never passwords, cards or AI API keys.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "备份包含书签、历史记录、用户脚本和设置——不包含密码、信用卡或 AI API 密钥。"
-          }
-        }
-      }
-    },
     "AI": {
       "localizations": {
         "zh-Hans": {
@@ -141,16 +131,6 @@
         }
       }
     },
-    "AdGuard language-specific filter lists for sites in these languages, in addition to the general lists.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在通用列表之外，为这些语言的网站启用 AdGuard 特定语言过滤器。"
-          }
-        }
-      }
-    },
     "Add AI Provider": {
       "localizations": {
         "zh-Hans": {
@@ -191,6 +171,16 @@
         }
       }
     },
+    "Add Bookmark to…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将书签添加到…"
+          }
+        }
+      }
+    },
     "Add Card": {
       "localizations": {
         "zh-Hans": {
@@ -211,22 +201,22 @@
         }
       }
     },
-    "Add a page to Quick Dial from the menu and it will appear here.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从菜单将页面添加到快速拨号后会显示在这里。"
-          }
-        }
-      }
-    },
     "Add an enabled API key first.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "请先添加已启用的 API 密钥。"
+          }
+        }
+      }
+    },
+    "Add to Bookmarks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加到书签"
           }
         }
       }
@@ -411,6 +401,16 @@
         }
       }
     },
+    "Author": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作者"
+          }
+        }
+      }
+    },
     "AutoFill": {
       "localizations": {
         "zh-Hans": {
@@ -527,16 +527,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已阻止弹出窗口"
-          }
-        }
-      }
-    },
-    "Blocks ads, trackers and malicious content while you browse. Reload the page after changing these settings.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "浏览时拦截广告、跟踪器和恶意内容。更改设置后请重新加载页面。"
           }
         }
       }
@@ -691,16 +681,6 @@
         }
       }
     },
-    "Cards are stored in the Keychain. Showing or editing a card number requires Face ID.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "信用卡保存在钥匙串中。显示或编辑卡号需要面容 ID。"
-          }
-        }
-      }
-    },
     "Categories": {
       "localizations": {
         "zh-Hans": {
@@ -716,7 +696,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在分享菜单中选择“添加到主屏幕”"
+            "value": "在共享菜单中选择“添加到主屏幕”"
           }
         }
       }
@@ -847,6 +827,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "内容拦截"
+          }
+        }
+      }
+    },
+    "Content blockers turned off for this site": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已为此网站关闭内容拦截器"
+          }
+        }
+      }
+    },
+    "Content blockers turned on for this site": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已为此网站开启内容拦截器"
           }
         }
       }
@@ -1091,6 +1091,26 @@
         }
       }
     },
+    "Description": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "描述"
+          }
+        }
+      }
+    },
+    "Desktop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面"
+          }
+        }
+      }
+    },
     "Desktop Site": {
       "localizations": {
         "zh-Hans": {
@@ -1311,6 +1331,16 @@
         }
       }
     },
+    "Enabled %lld of %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已启用 %lld / %lld"
+          }
+        }
+      }
+    },
     "Exception Websites": {
       "localizations": {
         "zh-Hans": {
@@ -1347,16 +1377,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "到期年份 (YYYY)"
-          }
-        }
-      }
-    },
-    "Export Backup": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出备份"
           }
         }
       }
@@ -1421,22 +1441,22 @@
         }
       }
     },
+    "Failed to load userscript": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加载用户脚本失败"
+          }
+        }
+      }
+    },
     "Fetch Models": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "获取模型列表"
-          }
-        }
-      }
-    },
-    "Fetch Models reads the provider's /models list; Test Connection sends a one-word chat request with the first enabled key.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“获取模型列表”会读取提供商的 /models 列表；“检测”会用第一个已启用的密钥发送一条测试请求。"
           }
         }
       }
@@ -1457,16 +1477,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件过大，无法导出"
-          }
-        }
-      }
-    },
-    "Files over 5 MB from servers that support ranges download in parallel segments in the background, with progress in a Live Activity. Other downloads use a single background connection.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "超过 5 MB 且服务器支持范围请求的文件会在后台并行分段下载，进度显示在实时活动中。其他下载使用单个后台连接。"
           }
         }
       }
@@ -1501,32 +1511,12 @@
         }
       }
     },
-    "Filter Update URL": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "规则更新地址"
-          }
-        }
-      }
-    },
     "Filter list is not valid text": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "规则文件不是有效文本"
-          }
-        }
-      }
-    },
-    "Filter lists from AdGuard, updated automatically when stale.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "来自 AdGuard 的过滤列表，过期时自动更新。"
           }
         }
       }
@@ -1576,17 +1566,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "页内查找"
-          }
-        }
-      }
-    },
-    "For example https://dns.adguard-dns.com/dns-query or https://cloudflare-dns.com/dns-query.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "例如 https://dns.adguard-dns.com/dns-query 或 https://cloudflare-dns.com/dns-query。"
+            "value": "在页面上查找"
           }
         }
       }
@@ -1607,6 +1587,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "通用"
+          }
+        }
+      }
+    },
+    "Hide": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏"
+          }
+        }
+      }
+    },
+    "Hide Distracting Items": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏干扰项目"
           }
         }
       }
@@ -1681,16 +1681,6 @@
         }
       }
     },
-    "Import Backup": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导入备份"
-          }
-        }
-      }
-    },
     "Import Bookmarks": {
       "localizations": {
         "zh-Hans": {
@@ -1711,12 +1701,12 @@
         }
       }
     },
-    "Import and export use Safari's browsing-data format (ZIP with bookmarks, history, passwords and payment cards). Exporting passwords or cards requires Face ID.": {
+    "Install": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入和导出使用 Safari 浏览数据格式（包含书签、历史记录、密码和付款卡的 ZIP）。导出密码或信用卡需要面容 ID。"
+            "value": "安装"
           }
         }
       }
@@ -1727,6 +1717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "规则地址无效"
+          }
+        }
+      }
+    },
+    "Item hidden": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隐藏干扰项目"
           }
         }
       }
@@ -1801,6 +1801,16 @@
         }
       }
     },
+    "Malicious scripts may act against your wishes and violate your privacy! You should only install scripts from sources you trust.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恶意脚本可能违背您的意愿进行操作从而侵犯您的隐私！您应当仅从信任的来源安装脚本。"
+          }
+        }
+      }
+    },
     "Manually": {
       "localizations": {
         "zh-Hans": {
@@ -1817,6 +1827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "匹配（域名包含，或 *）"
+          }
+        }
+      }
+    },
+    "Matches": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匹配"
           }
         }
       }
@@ -2141,6 +2161,36 @@
         }
       }
     },
+    "Notifications are off for this site. Turn them on in Website Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此网站的通知已关闭。请在网站设置中开启。"
+          }
+        }
+      }
+    },
+    "Notifications on for this site": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已为此网站开启通知"
+          }
+        }
+      }
+    },
+    "Notify Me": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知我"
+          }
+        }
+      }
+    },
     "Off": {
       "localizations": {
         "zh-Hans": {
@@ -2207,6 +2257,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "组织"
+          }
+        }
+      }
+    },
+    "Overview": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "概览"
+          }
+        }
+      }
+    },
+    "Page Zoom": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面缩放"
           }
         }
       }
@@ -2756,7 +2826,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "分享"
+            "value": "共享"
           }
         }
       }
@@ -2831,22 +2901,22 @@
         }
       }
     },
-    "Skylark Backup": {
+    "Source": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skylark 备份"
+            "value": "来源"
           }
         }
       }
     },
-    "Skylark resolves names through the configured provider ahead of navigation and search suggestions to warm caches and check reachability. Pages themselves still use the system resolver, which iOS does not let apps replace.": {
+    "Source Code": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skylark 会在导航和搜索建议前通过所配置的提供商解析域名以预热缓存并检查可达性。页面本身仍使用系统解析器，iOS 不允许应用替换它。"
+            "value": "源代码"
           }
         }
       }
@@ -2877,16 +2947,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "从 URL 中删除跟踪参数"
-          }
-        }
-      }
-    },
-    "Suggestions are fetched from the search engine as you type. Preloading warms the top suggested result so opening it is faster; it never runs in private tabs.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "输入时会从搜索引擎获取建议。预加载会预热最佳建议结果以便更快打开；无痕标签页中不会运行。"
           }
         }
       }
@@ -2941,6 +3001,16 @@
         }
       }
     },
+    "Tap an item to hide it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击要隐藏的项目"
+          }
+        }
+      }
+    },
     "Test Connection": {
       "localizations": {
         "zh-Hans": {
@@ -2981,26 +3051,6 @@
         }
       }
     },
-    "The first enabled provider with an enabled API key answers AI requests.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "第一个已启用且有已启用 API 密钥的提供商将响应 AI 请求。"
-          }
-        }
-      }
-    },
-    "The update URL is an additional filter list fetched together with the built-in AdGuard categories.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新地址是与内置 AdGuard 类别一起获取的附加过滤列表。"
-          }
-        }
-      }
-    },
     "This ZIP archive could not be read": {
       "localizations": {
         "zh-Hans": {
@@ -3031,16 +3081,6 @@
         }
       }
     },
-    "Tracking parameters such as utm_source are removed from links. Hiding search queries keeps your search terms out of the address other sites can see.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "会从链接中删除 utm_source 等跟踪参数。隐藏搜索查询可避免其他网站看到你的搜索词。"
-          }
-        }
-      }
-    },
     "Translate": {
       "localizations": {
         "zh-Hans": {
@@ -3051,12 +3091,42 @@
         }
       }
     },
+    "Translate Website…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译网站…"
+          }
+        }
+      }
+    },
     "Translate this page into the user's language, keeping structure and meaning.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "将此页翻译成用户的语言，保持结构和原意。"
+          }
+        }
+      }
+    },
+    "Turn Off Content Blockers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭内容拦截器"
+          }
+        }
+      }
+    },
+    "Turn On Content Blockers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启内容拦截器"
           }
         }
       }
@@ -3181,6 +3251,26 @@
         }
       }
     },
+    "Userscript installed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户脚本已安装"
+          }
+        }
+      }
+    },
+    "Userscript updated": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户脚本已更新"
+          }
+        }
+      }
+    },
     "Userscripts": {
       "localizations": {
         "zh-Hans": {
@@ -3197,6 +3287,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "已恢复内置规则"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本"
           }
         }
       }
@@ -3261,26 +3361,6 @@
         }
       }
     },
-    "When you change a permission or the desktop setting for a specific website, it will appear here.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当你为某个网站更改权限或桌面版设置时，它会出现在这里。"
-          }
-        }
-      }
-    },
-    "When you sign in, Skylark offers to save the password in the Keychain and fills it on later visits.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "登录时，Skylark 会提议将密码保存在钥匙串中，并在下次访问时自动填充。"
-          }
-        }
-      }
-    },
     "ZIP / Postal Code": {
       "localizations": {
         "zh-Hans": {
@@ -3327,16 +3407,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "iCloud"
-          }
-        }
-      }
-    },
-    "iCloud Drive uses Skylark's iCloud container when available and falls back to the private folder otherwise. On My iPhone saves to Skylark's Documents folder, visible in Files when file sharing is enabled for the app.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "iCloud 使用 Skylark 的 iCloud 容器（不可用时回退到私有目录）。“我的 iPhone”保存到 Skylark 的文稿文件夹，可在文件 App 中查看。"
           }
         }
       }

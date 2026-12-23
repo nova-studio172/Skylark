@@ -5,7 +5,7 @@ import WebKit
 /// whole-domain blocks (batched `if-domain`), URL-pattern blocks for
 /// path/keyword rules that a domain block cannot express, and an
 /// optional third-party block-cookies rule. Cosmetic (`##selector`)
-/// and scriptlet (`#$#//scriptlet(...)`, `##+js(...)`) rules are handled
+/// and scriptlet (`#%#//scriptlet(...)`, `##+js(...)`) rules are handled
 /// separately by AdScripts, since WKContentRuleList cannot express them.
 enum AdBlock {
     static let maxRules = 50_000
@@ -25,6 +25,12 @@ enum AdBlock {
     private static var compileSignature: String?
     private static var cachedRules: ParsedRules?
     private static var cachedRulesSignature: String?
+    /// In-memory copy of the effective filter text + its signature,
+    /// computed once per version. Guarded by `cacheLock` because
+    /// parsing now runs on background queues.
+    private static var cachedText: String?
+    private static var cachedTextSignature: String?
+    private static let cacheLock = NSLock()
 
     static func bundledFilterText() -> String {
         guard let url = Bundle.main.url(forResource: "filters", withExtension: "txt"),
@@ -32,9 +38,91 @@ enum AdBlock {
         return text
     }
 
+    /// Downloaded filter text lives in a file, NOT UserDefaults.
+    /// The merged lists are several MB; storing them in defaults put
+    /// a multi-MB value in the preferences plist (past CFPreferences'
+    /// 4 MB-per-value validity limit), which made every unrelated
+    /// defaults write — i.e. every Settings change — rewrite/struggle
+    /// through that plist and risk being dropped when the app was
+    /// quit before cfprefsd flushed it. That was the root cause of
+    /// both "settings don't persist" and much of the settings lag.
+    private static var filterFileURL: URL? {
+        guard let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return nil }
+        return support.appendingPathComponent("Skylark/filters.txt")
+    }
+
+    /// Load effective text (file, else legacy defaults value migrated
+    /// to the file, else bundled) into memory. Caller holds cacheLock.
+    private static func ensureTextLoadedLocked() {
+        guard cachedText == nil else { return }
+        var text: String?
+        if let url = filterFileURL,
+           let stored = try? String(contentsOf: url, encoding: .utf8),
+           !stored.isEmpty {
+            text = stored
+        }
+        let defaults = UserDefaults.standard
+        if let legacy = defaults.string(forKey: "cachedFilterText") {
+            if text == nil, !legacy.isEmpty {
+                text = legacy
+                writeFilterFile(legacy)
+            }
+            // Always evict the oversized value from defaults, even
+            // when the file copy already exists.
+            defaults.removeObject(forKey: "cachedFilterText")
+            defaults.synchronize()
+        }
+        let effective = text ?? bundledFilterText()
+        cachedText = effective
+        cachedTextSignature = signature(for: effective)
+    }
+
+    private static func writeFilterFile(_ text: String) {
+        guard let url = filterFileURL else { return }
+        try? FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        try? Data(text.utf8).write(to: url, options: .atomic)
+    }
+
+    private static func setCachedText(_ text: String) {
+        cacheLock.lock()
+        cachedText = text
+        cachedTextSignature = signature(for: text)
+        cacheLock.unlock()
+    }
+
+    private static func currentTextSignatureLocked() -> String {
+        ensureTextLoadedLocked()
+        return cachedTextSignature ?? ""
+    }
+
+    /// Migrate any legacy defaults-stored filter text to the file and
+    /// evict it from defaults. Called at launch (BrowserStore init);
+    /// also happens lazily on first `currentFilterText()`.
+    static func migrateLegacyFilterCache() {
+        cacheLock.lock()
+        ensureTextLoadedLocked()
+        cacheLock.unlock()
+    }
+
     /// Filter text currently in effect (updated list or bundled subset).
     static func currentFilterText() -> String {
-        UserDefaults.standard.string(forKey: "cachedFilterText") ?? bundledFilterText()
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        ensureTextLoadedLocked()
+        return cachedText ?? ""
+    }
+
+    /// Signature of the current filter text, computed once per version
+    /// instead of re-hashing megabytes on every call.
+    static func currentTextSignature() -> String {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        ensureTextLoadedLocked()
+        return cachedTextSignature ?? ""
     }
 
     /// Stable (non-randomized) signature so the compiled-list identifier is
@@ -96,7 +184,7 @@ enum AdBlock {
 
     private static func currentSignature(blocking: Bool = true) -> String {
         let policy = crossSiteCookiePolicy
-        return signature(for: currentFilterText())
+        return currentTextSignature()
             + (policy.blockAll ? "-xsite" : "")
             + (policy.exemptHosts.isEmpty
                ? "" : "-exempt" + policy.exemptHosts.joined(separator: ","))
@@ -337,14 +425,34 @@ enum AdBlock {
     }
 
     /// Parsed rules for the current filter text, cached by signature.
+    /// Safe to call off the main thread (and callers should: parsing
+    /// ~150k lines must not block UI).
     static func currentRules() -> ParsedRules {
-        let text = currentFilterText()
-        let sig = signature(for: text)
-        if let cachedRules, cachedRulesSignature == sig { return cachedRules }
-        let rules = parseRules(text)
+        let sig = currentTextSignature()
+        cacheLock.lock()
+        if let cachedRules, cachedRulesSignature == sig {
+            cacheLock.unlock()
+            return cachedRules
+        }
+        cacheLock.unlock()
+        let rules = parseRules(currentFilterText())
+        cacheLock.lock()
         cachedRules = rules
         cachedRulesSignature = sig
+        cacheLock.unlock()
+        recordDiagnostics(domainRules: rules.domains.count)
         return rules
+    }
+
+    /// Persist last-known rule counts (small ints) so the settings
+    /// diagnostics row can render instantly without forcing a parse.
+    static func recordDiagnostics(domainRules: Int? = nil,
+                                  cosmetic: Int? = nil,
+                                  scriptlet: Int? = nil) {
+        let defaults = UserDefaults.standard
+        if let domainRules { defaults.set(domainRules, forKey: "diagDomainRules") }
+        if let cosmetic { defaults.set(cosmetic, forKey: "diagCosmeticRules") }
+        if let scriptlet { defaults.set(scriptlet, forKey: "diagScriptletRules") }
     }
 
     static func ruleListJSON(domains: [String],
@@ -433,33 +541,74 @@ enum AdBlock {
         let policy = crossSiteCookiePolicy
         let crossSite = policy.blockAll || !policy.blockedHosts.isEmpty
         let task = Task { @MainActor () -> WKContentRuleList? in
-            let parsed = blocking ? currentRules() : ParsedRules()
-            guard !parsed.domains.isEmpty || !parsed.urlPatterns.isEmpty
-                    || crossSite else { return nil }
-            let json = ruleListJSON(domains: parsed.domains,
-                                    urlPatterns: parsed.urlPatterns,
-                                    preventCrossSiteTracking: crossSite)
             // Versioned identifier: recompiling under one fixed identifier
             // can hand back the previous rules; a signature-scoped name
             // always matches the current text.
             let identifier = "skylark-adblock-\(sig)"
+            // WKContentRuleListStore persists compiled lists on disk;
+            // look up before compiling so relaunches with unchanged
+            // rules skip the (expensive) compile entirely.
+            let existing: WKContentRuleList? =
+                await withCheckedContinuation { continuation in
+                    WKContentRuleListStore.default().lookupContentRuleList(
+                        forIdentifier: identifier) { list, _ in
+                        continuation.resume(returning: list)
+                    }
+                }
+            if let existing {
+                cachedList = existing
+                cachedSignature = sig
+                if blocking {
+                    UserDefaults.standard.set(
+                        identifier, forKey: "compiledRuleListIdentifier")
+                }
+                return existing
+            }
+            // Parsing ~150k lines and JSON-serializing 50k domains ran
+            // on the main actor here, freezing browsing/settings on
+            // first load and after every filter/settings change.
+            let built: (json: String, domains: Int, patterns: Int)? =
+                await Task.detached(priority: .utility) {
+                    let parsed = blocking ? currentRules() : ParsedRules()
+                    guard !parsed.domains.isEmpty
+                            || !parsed.urlPatterns.isEmpty
+                            || crossSite else { return nil }
+                    return (ruleListJSON(domains: parsed.domains,
+                                         urlPatterns: parsed.urlPatterns,
+                                         preventCrossSiteTracking: crossSite),
+                            parsed.domains.count, parsed.urlPatterns.count)
+                }.value
+            guard let built else { return nil }
             let (list, error): (WKContentRuleList?, Error?) =
                 await withCheckedContinuation { continuation in
                     WKContentRuleListStore.default().compileContentRuleList(
                         forIdentifier: identifier,
-                        encodedContentRuleList: json
+                        encodedContentRuleList: built.json
                     ) { list, error in
                         continuation.resume(returning: (list, error))
                     }
                 }
             if let list {
                 NSLog("[Skylark] Content rule list compiled: %d domain rules, %d URL patterns",
-                      parsed.domains.count, parsed.urlPatterns.count)
+                      built.domains, built.patterns)
                 cachedList = list
                 cachedSignature = sig
+                // Drop the previous version's persisted compiled list
+                // so the store does not accumulate one per update.
+                let defaults = UserDefaults.standard
+                if blocking, let previous = defaults.string(
+                    forKey: "compiledRuleListIdentifier"),
+                   previous != identifier {
+                    WKContentRuleListStore.default()
+                        .removeContentRuleList(forIdentifier: previous) { _ in }
+                }
+                if blocking {
+                    defaults.set(identifier,
+                                 forKey: "compiledRuleListIdentifier")
+                }
             } else {
                 NSLog("[Skylark] Content rule list compile failed (%d domains, %d patterns): %@",
-                      parsed.domains.count, parsed.urlPatterns.count,
+                      built.domains, built.patterns,
                       String(describing: error))
             }
             return list
@@ -474,9 +623,12 @@ enum AdBlock {
         return result
     }
 
-    /// Warm the compiled list at launch so the first page is covered.
+    /// Warm the compiled list at launch so the first page is covered,
+    /// and parse network+cosmetic rules off the main thread.
     @MainActor
     static func prewarm() {
+        Task.detached(priority: .utility) { _ = currentRules() }
+        AdScripts.prewarm()
         Task { @MainActor in _ = await compiledRuleList() }
     }
 
@@ -583,19 +735,30 @@ enum AdBlock {
             if texts.isEmpty, let firstError { throw firstError }
         }
         let merged = ([bundledFilterText()] + texts).joined(separator: "\n")
-        let parsed = parseRules(merged)
+        // Validate off the main actor; install() is @MainActor and
+        // parsing the merged lists froze the UI during updates.
+        let parsed = await Task.detached(priority: .utility) {
+            parseRules(merged)
+        }.value
         guard !parsed.domains.isEmpty || !parsed.urlPatterns.isEmpty else {
             throw NSError(domain: "Skylark", code: 3,
                           userInfo: [NSLocalizedDescriptionKey: String(localized: "No usable rules in filter list")])
         }
-        UserDefaults.standard.set(merged, forKey: "cachedFilterText")
+        // File storage, never UserDefaults (see filterFileURL).
+        writeFilterFile(merged)
+        setCachedText(merged)
+        UserDefaults.standard.removeObject(forKey: "cachedFilterText")
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: updatedAtKey)
         UserDefaults.standard.set(selection, forKey: selectionKey)
         cachedList = nil
         cachedSignature = nil
-        cachedRules = nil
-        cachedRulesSignature = nil
+        cacheLock.lock()
+        cachedRules = parsed
+        cachedRulesSignature = currentTextSignatureLocked()
+        cacheLock.unlock()
+        recordDiagnostics(domainRules: parsed.domains.count)
         AdScripts.invalidateCache()
+        AdScripts.prewarm()
         _ = await compiledRuleList()
         return parsed.domains.count
     }
@@ -661,23 +824,45 @@ enum AdBlock {
     /// Rule counts + last update time for the settings diagnostics UI.
     static func diagnostics() -> (domainRules: Int, cosmeticRules: Int,
                                    scriptletRules: Int, updatedAt: Date?) {
-        let parsed = currentRules()
-        let counts = AdScripts.counts()
-        let last = UserDefaults.standard.double(forKey: updatedAtKey)
-        return (parsed.domains.count,
-                counts.cosmetic,
-                counts.scriptlet,
-                last > 0 ? Date(timeIntervalSince1970: last) : nil)
+        // Never parse synchronously here: this is called from
+        // Settings onAppear, and a cold parse of the merged lists
+        // froze the settings UI. Warm caches win; otherwise return
+        // last-known counts and kick off a background parse (prewarm
+        // at launch normally makes this moot).
+        let defaults = UserDefaults.standard
+        let last = defaults.double(forKey: updatedAtKey)
+        let updatedAt = last > 0 ? Date(timeIntervalSince1970: last) : nil
+        cacheLock.lock()
+        let warmDomains = (cachedRulesSignature == currentTextSignatureLocked())
+            ? cachedRules?.domains.count : nil
+        cacheLock.unlock()
+        if let warmDomains, let counts = AdScripts.cachedCounts() {
+            return (warmDomains, counts.cosmetic, counts.scriptlet, updatedAt)
+        }
+        Task.detached(priority: .utility) {
+            _ = currentRules()
+            _ = AdScripts.parsed()
+        }
+        return (defaults.integer(forKey: "diagDomainRules"),
+                defaults.integer(forKey: "diagCosmeticRules"),
+                defaults.integer(forKey: "diagScriptletRules"),
+                updatedAt)
     }
 
     static func resetToBundled() {
         UserDefaults.standard.removeObject(forKey: "cachedFilterText")
         UserDefaults.standard.removeObject(forKey: updatedAtKey)
         UserDefaults.standard.removeObject(forKey: selectionKey)
+        if let url = filterFileURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+        setCachedText(bundledFilterText())
         cachedList = nil
         cachedSignature = nil
+        cacheLock.lock()
         cachedRules = nil
         cachedRulesSignature = nil
+        cacheLock.unlock()
         AdScripts.invalidateCache()
     }
 }

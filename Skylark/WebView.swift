@@ -449,6 +449,11 @@ enum WebViewConfigurator {
         if tab.desktopMode != desktop {
             store.updateTab(tab.id) { $0.desktopMode = desktop }
         }
+        // Per-tab page zoom from the page menu stepper.
+        webView.pageZoom = tab.pageZoom
+        // Content blockers for this host: per-site exception from
+        // the page menu wins over the global Settings toggle.
+        let blocking = store.contentBlockingEnabled(forHost: host ?? "")
 
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
@@ -456,9 +461,11 @@ enum WebViewConfigurator {
         // calls never stack duplicates or keep a stale store alive.
         controller.removeScriptMessageHandler(forName: "skylarkAutofill")
         controller.removeScriptMessageHandler(forName: "skylarkPermission")
+        controller.removeScriptMessageHandler(forName: "skylarkHideElement")
         let messageHandler = SkylarkScriptMessageHandler(store: store)
         controller.add(messageHandler, name: "skylarkAutofill")
         controller.add(messageHandler, name: "skylarkPermission")
+        controller.add(messageHandler, name: "skylarkHideElement")
         // Every script runs in the page content world explicitly.
         // WKUserScript's default (.defaultClient) is an isolated world:
         // JSON.parse/fetch/XHR traps and navigator overrides installed
@@ -478,13 +485,23 @@ enum WebViewConfigurator {
                 forMainFrameOnly: false,
                 in: .page))
         }
-        if store.settings.adBlockEnabled {
+        if blocking {
             // Every frame: player/ad iframes need the same treatment.
             controller.addUserScript(WKUserScript(
                 source: AdScripts.documentStartScript(
                     cosmetic: store.settings.cosmeticFilteringEnabled),
                 injectionTime: .atDocumentStart,
                 forMainFrameOnly: false,
+                in: .page))
+        }
+        if !store.hiddenElementSelectors.isEmpty {
+            // 隐藏干扰项目 selectors, keyed by host in the script
+            // itself so one injection is correct on every site.
+            controller.addUserScript(WKUserScript(
+                source: hiddenElementsScript(
+                    selectorsByHost: store.hiddenElementSelectors),
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: true,
                 in: .page))
         }
         if let privacyScript = PrivacyScripts.documentStartScript(
@@ -528,9 +545,9 @@ enum WebViewConfigurator {
 
         controller.removeAllContentRuleLists()
         let generation = nextApplyGeneration(for: webView)
-        // Full blocking list when content blocking is on; cookies-only
-        // list when only cross-site tracking prevention is on.
-        let blocking = store.settings.adBlockEnabled
+        // Full blocking list when content blocking is on for this
+        // host; cookies-only list when only cross-site tracking
+        // prevention is on.
         let cookiePolicy = AdBlock.crossSiteCookiePolicy
         if blocking || cookiePolicy.blockAll
             || !cookiePolicy.blockedHosts.isEmpty {
@@ -541,7 +558,8 @@ enum WebViewConfigurator {
                 Task { @MainActor in
                     guard let list = await AdBlock.compiledRuleList(blocking: blocking),
                           applyGeneration(for: webView) == generation,
-                          store.settings.adBlockEnabled == blocking
+                          store.contentBlockingEnabled(
+                              forHost: host ?? "") == blocking
                     else { return }
                     controller.add(list)
                 }
@@ -566,7 +584,218 @@ enum WebViewConfigurator {
         applyGenerations[ObjectIdentifier(webView)] ?? 0
     }
 
+    /// Cosmetic hiding for 隐藏干扰项目： one document-start script
+    /// carrying every host's selectors; it applies only the current
+    /// host's (www-insensitive, exact host) as display:none rules
+    /// and re-adds its style element if the page removes it.
+    static func hiddenElementsScript(
+        selectorsByHost: [String: [String]]) -> String {
+        let json = (try? JSONSerialization.data(
+            withJSONObject: selectorsByHost))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        return #"""
+        (function() {
+          var map = \#(json);
+          var host = location.hostname.toLowerCase().replace(/^www\./, '');
+          var selectors = map[host] || [];
+          if (!selectors.length) return;
+          function install() {
+            if (document.getElementById('__skylark_hidden_items')) return;
+            var style = document.createElement('style');
+            style.id = '__skylark_hidden_items';
+            (document.head || document.documentElement).appendChild(style);
+            var sheet = style.sheet;
+            if (!sheet) return;
+            selectors.forEach(function(selector) {
+              try {
+                sheet.insertRule(
+                  selector + ' { display: none !important; }',
+                  sheet.cssRules.length);
+              } catch (e) {}
+            });
+          }
+          install();
+          new MutationObserver(install).observe(
+            document.documentElement, {childList: true, subtree: true});
+        })();
+        """#
+    }
+
+    /// 隐藏干扰项目 element picker, evaluated on demand from the
+    /// page menu. Tap an element to outline it, then Hide: the
+    /// element is hidden at once and a CSS selector for it is
+    /// posted to `skylarkHideElement` so native can store it
+    /// per-host. The picker stays active for more items until
+    /// Done/Cancel. Banner strings arrive localized from native.
+    static func hideDistractingItemsScript(
+        tapText: String, hideText: String,
+        cancelText: String, doneText: String) -> String {
+        return #"""
+        (function() {
+          if (window.__skylarkHidePicker) return;
+          window.__skylarkHidePicker = true;
+          var tapText = \#(BrowserStore.jsString(tapText));
+          var hideText = \#(BrowserStore.jsString(hideText));
+          var cancelText = \#(BrowserStore.jsString(cancelText));
+          var doneText = \#(BrowserStore.jsString(doneText));
+          var selected = null;
+          var savedOutline = '', savedOffset = '';
+
+          var banner = document.createElement('div');
+          banner.id = '__skylark_hide_banner';
+          banner.style.cssText = 'position:fixed;left:12px;right:12px;' +
+            'top:calc(env(safe-area-inset-top, 0px) + 12px);z-index:2147483647;' +
+            'display:flex;align-items:center;gap:10px;padding:10px 14px;' +
+            'border-radius:16px;background:rgba(28,28,30,0.92);color:#fff;' +
+            'font:15px -apple-system,system-ui,sans-serif;' +
+            'box-shadow:0 6px 24px rgba(0,0,0,0.35);';
+          var label = document.createElement('span');
+          label.textContent = tapText;
+          label.style.cssText = 'flex:1;';
+          banner.appendChild(label);
+          function makeButton(text, primary, handler) {
+            var button = document.createElement('button');
+            button.textContent = text;
+            button.style.cssText = 'border:0;border-radius:10px;' +
+              'padding:7px 14px;font:600 15px -apple-system,system-ui,sans-serif;' +
+              (primary ? 'background:#0a84ff;color:#fff;'
+                       : 'background:rgba(255,255,255,0.18);color:#fff;');
+            button.addEventListener('click', function(event) {
+              event.preventDefault();
+              event.stopPropagation();
+              handler();
+            }, true);
+            banner.appendChild(button);
+            return button;
+          }
+          var hideButton = makeButton(hideText, true, hideSelected);
+          hideButton.style.display = 'none';
+          makeButton(doneText, false, finish);
+          makeButton(cancelText, false, finish);
+          document.documentElement.appendChild(banner);
+
+          function clearSelection() {
+            if (selected) {
+              selected.style.outline = savedOutline;
+              selected.style.outlineOffset = savedOffset;
+              selected = null;
+            }
+            hideButton.style.display = 'none';
+            label.textContent = tapText;
+          }
+          function finish() {
+            clearSelection();
+            document.removeEventListener('click', onTap, true);
+            banner.remove();
+            window.__skylarkHidePicker = false;
+          }
+          function onTap(event) {
+            if (banner.contains(event.target)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            var element = event.target;
+            if (!element || element === document.documentElement ||
+                element === document.body) return;
+            clearSelection();
+            selected = element;
+            savedOutline = element.style.outline;
+            savedOffset = element.style.outlineOffset;
+            element.style.outline = '3px solid #0a84ff';
+            element.style.outlineOffset = '-3px';
+            hideButton.style.display = '';
+          }
+          document.addEventListener('click', onTap, true);
+
+          function escapeIdent(value) {
+            if (window.CSS && CSS.escape) return CSS.escape(value);
+            return value.replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+          }
+          function unique(selector) {
+            try {
+              return document.querySelectorAll(selector).length === 1;
+            } catch (e) { return false; }
+          }
+          function selectorFor(element) {
+            if (element.id) {
+              var byID = '#' + escapeIdent(element.id);
+              if (unique(byID)) return byID;
+            }
+            var parts = [];
+            var node = element;
+            while (node && node.nodeType === 1 &&
+                   node !== document.documentElement && parts.length < 6) {
+              var part = node.tagName.toLowerCase();
+              var classes = Array.prototype.slice.call(node.classList || [])
+                .filter(function(name) {
+                  return /^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(name) &&
+                         name.length <= 40;
+                }).slice(0, 3);
+              classes.forEach(function(name) {
+                part += '.' + escapeIdent(name);
+              });
+              var parent = node.parentElement;
+              if (parent) {
+                var siblings = Array.prototype.filter.call(
+                  parent.children,
+                  function(child) { return child.tagName === node.tagName; });
+                if (siblings.length > 1) {
+                  part += ':nth-of-type(' +
+                    (siblings.indexOf(node) + 1) + ')';
+                }
+              }
+              parts.unshift(part);
+              var candidate = parts.join(' > ');
+              if (unique(candidate)) return candidate;
+              node = parent;
+            }
+            return parts.join(' > ');
+          }
+          function hideSelected() {
+            if (!selected) return;
+            var element = selected;
+            var selector = selectorFor(element);
+            clearSelection();
+            element.style.setProperty('display', 'none', 'important');
+            try {
+              window.webkit.messageHandlers.skylarkHideElement.postMessage({
+                selector: selector
+              });
+            } catch (e) {}
+          }
+        })();
+        """#
+    }
+
     private static func wrappedUserscript(_ script: Userscript) -> String {
+        // Installed scripts carry @match/@include glob patterns:
+        // run only where a pattern matches the full URL.
+        if let patterns = script.matches, !patterns.isEmpty {
+            let regexes = patterns.map { pattern -> String in
+                var regex = "^"
+                for character in pattern {
+                    switch character {
+                    case "*": regex += ".*"
+                    case "?": regex += "."
+                    case ".", "+", "(", ")", "|", "^", "$", "{", "}",
+                         "[", "]", "\\":
+                        regex += "\\\(character)"
+                    default: regex += String(character)
+                    }
+                }
+                return BrowserStore.jsString(regex + "$")
+            }.joined(separator: ",")
+            return """
+            (function() {
+              var patterns = [\(regexes)];
+              var matched = patterns.some(function(p) {
+                try { return new RegExp(p).test(location.href); }
+                catch (e) { return false; }
+              });
+              if (!matched) { return; }
+              \(script.code)
+            })();
+            """
+        }
         let match = script.match.trimmingCharacters(in: .whitespaces)
         guard !match.isEmpty, match != "*" else { return script.code }
         let escaped = match
@@ -594,6 +823,11 @@ struct WebView: UIViewRepresentable {
         if let existing = store.webViews[tab.id] {
             existing.navigationDelegate = context.coordinator
             existing.uiDelegate = context.coordinator
+            // Popup web views arrive pre-created (createWebViewWith)
+            // with a store-retained coordinator; this view's
+            // coordinator takes over observing, so release that one.
+            context.coordinator.observe(existing)
+            store.popupCoordinators[tab.id] = nil
             return existing
         }
         let webView = WebViewConfigurator.makeWebView(tab: tab, store: store)
@@ -618,7 +852,13 @@ struct WebView: UIViewRepresentable {
             self.store = store
         }
 
+        private var observedWebView: ObjectIdentifier?
+
         func observe(_ webView: WKWebView) {
+            // makeUIView can run again for a live web view; KVO
+            // must be installed once per coordinator.
+            guard observedWebView != ObjectIdentifier(webView) else { return }
+            observedWebView = ObjectIdentifier(webView)
             observations = [
                 webView.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
                     Task { @MainActor in
@@ -638,7 +878,13 @@ struct WebView: UIViewRepresentable {
                     Task { @MainActor in
                         guard let self else { return }
                         self.store?.updateTab(self.tabID) {
-                            $0.urlString = view.url?.absoluteString ?? ""
+                            // Never blank urlString on a nil URL
+                            // (fresh popup web view): ContentView
+                            // would flip the tab to the start page
+                            // and unmount the loading web view.
+                            if let url = view.url {
+                                $0.urlString = url.absoluteString
+                            }
                             $0.canGoBack = view.canGoBack
                             $0.canGoForward = view.canGoForward
                         }
@@ -683,6 +929,18 @@ struct WebView: UIViewRepresentable {
                 }
                 return
             }
+            // Userscript install: a main-frame (or new-tab) GET
+            // navigation to a *.user.js URL opens the install sheet
+            // instead of rendering/downloading the script. Subframe
+            // loads are left alone.
+            if UserscriptParser.isUserscriptURL(url),
+               (navigationAction.request.httpMethod ?? "GET") == "GET",
+               navigationAction.targetFrame == nil
+                   || navigationAction.targetFrame?.isMainFrame == true {
+                store.beginUserscriptInstall(url: url)
+                decisionHandler(.cancel)
+                return
+            }
             // <a download> links: hand GET downloads to the background engine.
             if navigationAction.shouldPerformDownload, scheme.hasPrefix("http"),
                (navigationAction.request.httpMethod ?? "GET") == "GET" {
@@ -690,15 +948,21 @@ struct WebView: UIViewRepresentable {
                 decisionHandler(.cancel)
                 return
             }
-            // Per-site desktop override / global desktop default:
-            // re-apply UA + content mode before the load when the
-            // destination site wants a different mode than the tab.
+            // Per-site desktop override / global desktop default and
+            // per-site content-blocking exception: re-apply UA,
+            // content mode, scripts and rule lists before the load
+            // when the destination site wants a different setup than
+            // the page currently in the tab.
             if scheme.hasPrefix("http"),
                navigationAction.targetFrame?.isMainFrame == true,
                let tab = store.tabs.first(where: { $0.id == tabID }) {
                 let desktop = store.effectiveDesktopMode(
                     host: url.host, tabDesktop: tab.desktopMode)
-                if desktop != tab.desktopMode {
+                let blockingChanged =
+                    store.contentBlockingEnabled(forHost: url.host ?? "")
+                    != store.contentBlockingEnabled(
+                        forHost: webView.url?.host ?? "")
+                if desktop != tab.desktopMode || blockingChanged {
                     WebViewConfigurator.apply(to: webView, tab: tab,
                                               store: store,
                                               hostOverride: url.host)
@@ -773,42 +1037,66 @@ struct WebView: UIViewRepresentable {
             return a?.url == b?.url
         }
 
-        /// window.open / target=_blank from the UI delegate: never hand the
-        /// URL to the system; open a tab (or drop custom schemes when
-        /// blocking). Returning nil means the page gets no window handle.
+        /// window.open / target=_blank: return a real, configured
+        /// web view in a new tab. WebKit then loads the requested
+        /// URL into it itself, and the opener keeps a working
+        /// window handle (window.open() + location assignment, or
+        /// document.write, work). Returning nil instead — the old
+        /// behaviour — gave the page no handle and relied on a
+        /// queued load in a tab whose urlString was still empty,
+        /// which could flip back to the start page and strand a
+        /// blank tab. Custom schemes never reach the system when
+        /// app-redirect blocking is on.
         func webView(_ webView: WKWebView,
                      createWebViewWith configuration: WKWebViewConfiguration,
                      for navigationAction: WKNavigationAction,
                      windowFeatures: WKWindowFeatures) -> WKWebView? {
-            guard let store, let url = navigationAction.request.url else { return nil }
+            guard let store else { return nil }
+            // window.open() with no URL arrives as about:blank
+            // (or no URL); the opener navigates it afterwards.
+            let url = navigationAction.request.url
+                ?? URL(string: "about:blank")!
             let scheme = (url.scheme ?? "").lowercased()
-            if scheme == "http" || scheme == "https" {
-                if store.settings.blockPopups,
-                   navigationAction.navigationType != .linkActivated {
-                    store.showToast(String(localized: "Blocked popup"))
-                    return nil
-                }
-                // Per-site desktop override / global desktop default:
-            // re-apply UA + content mode before the load when the
-            // destination site wants a different mode than the tab.
-            if scheme.hasPrefix("http"),
-               navigationAction.targetFrame?.isMainFrame == true,
-               let tab = store.tabs.first(where: { $0.id == tabID }) {
-                let desktop = store.effectiveDesktopMode(
-                    host: url.host, tabDesktop: tab.desktopMode)
-                if desktop != tab.desktopMode {
-                    WebViewConfigurator.apply(to: webView, tab: tab,
-                                              store: store,
-                                              hostOverride: url.host)
-                }
+            if UserscriptParser.isUserscriptURL(url) {
+                store.beginUserscriptInstall(url: url)
+                return nil
             }
-            let isPrivate = store.tabs.first { $0.id == tabID }?.isPrivate ?? false
-                store.addTab(private: isPrivate, url: url)
-            } else if !store.settings.blockAppRedirects,
-                      !["about", "data", "blob", "file"].contains(scheme) {
-                UIApplication.shared.open(url)
+            guard ["http", "https", "about", "data", "blob", "file"]
+                .contains(scheme) else {
+                if !store.settings.blockAppRedirects {
+                    UIApplication.shared.open(url)
+                }
+                return nil
             }
-            return nil
+            if store.settings.blockPopups,
+               navigationAction.navigationType != .linkActivated {
+                store.showToast(String(localized: "Blocked popup"))
+                return nil
+            }
+            let opener = store.tabs.first { $0.id == tabID }
+            // No queued load: WebKit loads navigationAction.request
+            // into the returned web view. urlString is still set up
+            // front so the tab renders as a web page, not the start
+            // page. The provided configuration carries the opener's
+            // website data store (private tabs stay private) and
+            // process pool, which the window handle depends on.
+            let tab = store.addTab(private: opener?.isPrivate ?? false,
+                                   url: url, queueLoad: false,
+                                   desktopMode: opener?.desktopMode ?? false)
+            configuration.allowsInlineMediaPlayback = true
+            let popup = WKWebView(frame: .zero, configuration: configuration)
+            popup.allowsBackForwardNavigationGestures = true
+            popup.scrollView.contentInset.bottom = 72
+            popup.scrollView.verticalScrollIndicatorInsets.bottom = 72
+            WebViewConfigurator.apply(to: popup, tab: tab, store: store,
+                                      hostOverride: url.host)
+            let coordinator = Coordinator(tabID: tab.id, store: store)
+            popup.navigationDelegate = coordinator
+            popup.uiDelegate = coordinator
+            coordinator.observe(popup)
+            store.adoptPopup(webView: popup, coordinator: coordinator,
+                             for: tab.id)
+            return popup
         }
 
         // MARK: - Site permissions (camera / microphone)
@@ -859,7 +1147,10 @@ struct WebView: UIViewRepresentable {
                     },
                     UIAction(title: String(localized: "Open in New Tab"),
                              image: UIImage(systemName: "plus.square.on.square")) { _ in
-                        Task { @MainActor in store.addTab(private: isPrivate, url: linkURL) }
+                        Task { @MainActor in
+                            store.openInNewTab(linkURL.absoluteString,
+                                               private: isPrivate)
+                        }
                     },
                     UIAction(title: String(localized: "Copy Link"),
                              image: UIImage(systemName: "doc.on.doc")) { _ in
@@ -924,9 +1215,10 @@ struct WebView: UIViewRepresentable {
             // Host is known now: apply host-specific cosmetic/scriptlet rules
             // from the filter list (generic + curated rules already ran at
             // document start).
-            guard let store, store.settings.adBlockEnabled,
+            guard let store,
                   store.settings.cosmeticFilteringEnabled,
                   let host = webView.url?.host,
+                  store.contentBlockingEnabled(forHost: host),
                   let script = AdScripts.hostScript(forHost: host) else { return }
             webView.evaluateJavaScript(script, in: nil, in: .page) { _ in }
         }
@@ -1069,6 +1361,21 @@ final class SkylarkScriptMessageHandler: NSObject, WKScriptMessageHandler,
         switch message.name {
         case "skylarkAutofill":
             store.handleAutofillMessage(payload)
+        case "skylarkHideElement":
+            // 隐藏干扰项目 picker result. Main frame only, and the
+            // host comes from the frame origin (set above), never
+            // from the payload.
+            guard message.frameInfo.isMainFrame,
+                  let selector = payload["selector"] as? String,
+                  store.addHiddenSelector(selector, forHost: host),
+                  let webView = message.webView,
+                  let tab = store.tabs.first(where: {
+                      store.webViews[$0.id] === webView
+                  }) else { return }
+            // Rebuild user scripts so the new selector is in the
+            // cosmetic script for the next load of this host. The
+            // picker already hid the element on the current page.
+            WebViewConfigurator.apply(to: webView, tab: tab, store: store)
         case "skylarkPermission":
             guard let webView = message.webView else { return }
             switch payload["kind"] as? String {
