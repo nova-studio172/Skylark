@@ -859,12 +859,27 @@ struct WebView: UIViewRepresentable {
             // must be installed once per coordinator.
             guard observedWebView != ObjectIdentifier(webView) else { return }
             observedWebView = ObjectIdentifier(webView)
+            // Pull-to-refresh, native UIRefreshControl (Safari has no
+            // reload button in the capsule). Installed once per web
+            // view; the coordinator is the target, so re-observing a
+            // popup web view re-points it at the live coordinator.
+            if webView.scrollView.refreshControl == nil {
+                webView.scrollView.refreshControl = UIRefreshControl()
+            }
+            webView.scrollView.refreshControl?.removeTarget(
+                nil, action: nil, for: .valueChanged)
+            webView.scrollView.refreshControl?.addTarget(
+                self, action: #selector(pullToRefresh(_:)),
+                for: .valueChanged)
             observations = [
                 webView.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
                     Task { @MainActor in
                         self?.store?.updateTab(self?.tabID ?? UUID()) {
                             $0.progress = view.estimatedProgress
                             $0.isLoading = view.isLoading
+                        }
+                        if !view.isLoading {
+                            view.scrollView.refreshControl?.endRefreshing()
                         }
                     }
                 },
@@ -1223,7 +1238,17 @@ struct WebView: UIViewRepresentable {
             webView.evaluateJavaScript(script, in: nil, in: .page) { _ in }
         }
 
+        @objc func pullToRefresh(_ sender: UIRefreshControl) {
+            guard let webView = store?.webViews[tabID], webView.url != nil
+            else {
+                sender.endRefreshing()
+                return
+            }
+            webView.reload()
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.scrollView.refreshControl?.endRefreshing()
             guard let store else { return }
             let tab = store.tabs.first { $0.id == tabID }
             store.updateTab(tabID) {
@@ -1251,6 +1276,7 @@ struct WebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            webView.scrollView.refreshControl?.endRefreshing()
             store?.updateTab(tabID) { $0.isLoading = false }
         }
 

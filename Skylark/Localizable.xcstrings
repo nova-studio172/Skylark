@@ -2746,7 +2746,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索或输入网址"
+            "value": "搜索或输入网站"
           }
         }
       }
@@ -3517,6 +3517,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的位置"
+          }
+        }
+      }
+    },
+    "Voice Search": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音搜索"
+          }
+        }
+      }
+    },
+    "Voice search is unavailable. Check microphone and speech recognition permissions in Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音搜索不可用。请在设置中检查麦克风和语音识别权限。"
           }
         }
       }

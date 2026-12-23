@@ -40,7 +40,8 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSFaceIDUsageDescription: Unlock private browsing and protect saved passwords, cards and exports.
         NSCameraUsageDescription: Websites you allow can use the camera.
-        NSMicrophoneUsageDescription: Websites you allow can use the microphone.
+        NSMicrophoneUsageDescription: Websites you allow can use the microphone. Skylark also uses it for voice search.
+        NSSpeechRecognitionUsageDescription: Skylark transcribes your voice into a search when you tap the microphone in the address bar.
         NSLocationWhenInUseUsageDescription: Websites you allow can use your location.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

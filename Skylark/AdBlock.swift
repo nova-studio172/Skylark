@@ -550,7 +550,7 @@ enum AdBlock {
             // rules skip the (expensive) compile entirely.
             let existing: WKContentRuleList? =
                 await withCheckedContinuation { continuation in
-                    WKContentRuleListStore.default().lookupContentRuleList(
+                    WKContentRuleListStore.default().lookUpContentRuleList(
                         forIdentifier: identifier) { list, _ in
                         continuation.resume(returning: list)
                     }

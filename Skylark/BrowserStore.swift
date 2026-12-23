@@ -868,7 +868,7 @@ final class BrowserStore: ObservableObject {
     }
 
     /// JSON-encode a string for safe embedding in generated JS.
-    static func jsString(_ value: String) -> String {
+    nonisolated static func jsString(_ value: String) -> String {
         guard let data = try? JSONSerialization.data(
                 withJSONObject: [value]),
               let text = String(data: data, encoding: .utf8),

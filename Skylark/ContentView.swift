@@ -28,6 +28,7 @@ struct ContentView: View {
     @State private var showFillCard = false
     @State private var showFillAddress = false
     @ObservedObject private var vault = Vault.shared
+    @StateObject private var voiceSearch = VoiceSearch()
     @State private var showFind = false
     @State private var findText = ""
     @FocusState private var addressFocused: Bool
@@ -93,7 +94,9 @@ struct ContentView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: store.toast)
+        .onAppear { wireVoiceSearch() }
         .onChange(of: store.selectedTabID) { _, _ in
+            voiceSearch.cancel()
             editingAddress = false
             suggestions = []
             syncAddress()
@@ -491,7 +494,8 @@ struct ContentView: View {
         .allowsHitTesting(false)
     }
 
-    /// Back | capsule (menu · domain · reload) | tabs. Swipe the capsule
+    /// Back | capsule (menu · domain · mic) | tabs. Reload is
+    /// pull-to-refresh on the page, like Safari. Swipe the capsule
     /// sideways to switch tabs, like Safari.
     private var browsingBar: some View {
         HStack(spacing: 10) {
@@ -563,26 +567,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
 
-                if tab?.isLoading == true {
-                    Button {
-                        store.selectedWebView?.stopLoading()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.weight(.semibold))
-                            .frame(width: 36, height: 36)
-                            .contentShape(Rectangle())
-                    }
-                } else {
-                    Button {
-                        store.selectedWebView?.reload()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.caption.weight(.semibold))
-                            .frame(width: 36, height: 36)
-                            .contentShape(Rectangle())
-                    }
-                    .disabled(tab?.urlString.isEmpty ?? true)
-                }
+                micButton
             }
             .padding(.horizontal, 6)
             .frame(height: 48)
@@ -637,6 +622,7 @@ struct ContentView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                micButton
             }
             .padding(.horizontal, 14)
             .frame(height: 48)
@@ -646,11 +632,64 @@ struct ContentView: View {
             }
 
             Button("Cancel") {
+                voiceSearch.cancel()
                 editingAddress = false
                 addressFocused = false
                 suggestions = []
                 syncAddress()
             }
+        }
+    }
+
+
+    /// Safari capsule mic (SF Symbol): tap to dictate a search,
+    /// tap again to finish. While listening it fills and turns red.
+    private var micButton: some View {
+        Button {
+            if voiceSearch.isListening {
+                voiceSearch.toggle()
+            } else {
+                // Dictation lands in the editing capsule, like Safari.
+                if !editingAddress {
+                    addressText = ""
+                    editingAddress = true
+                    suggestions = []
+                }
+                voiceSearch.start()
+            }
+        } label: {
+            Image(systemName: voiceSearch.isListening ? "mic.fill" : "mic")
+                .font(.body.weight(.medium))
+                .foregroundStyle(voiceSearch.isListening ? Color.red : Color.primary)
+                .frame(width: 36, height: 36)
+                .contentShape(Rectangle())
+                .symbolEffect(.pulse, isActive: voiceSearch.isListening)
+        }
+        .accessibilityLabel(Text("Voice Search"))
+    }
+
+    private func wireVoiceSearch() {
+        voiceSearch.onTranscript = { text in
+            addressText = text
+        }
+        voiceSearch.onFinal = { text in
+            guard !text.isEmpty else {
+                // Nothing heard: stay in the field for typing.
+                addressFocused = true
+                return
+            }
+            addressText = text
+            editingAddress = false
+            addressFocused = false
+            suggestions = []
+            store.load(input: text)
+        }
+        voiceSearch.onUnavailable = {
+            // No permission / no recognizer for this locale:
+            // fall back to typing in the focused field.
+            store.showToast(String(localized:
+                "Voice search is unavailable. Check microphone and speech recognition permissions in Settings."))
+            addressFocused = true
         }
     }
 

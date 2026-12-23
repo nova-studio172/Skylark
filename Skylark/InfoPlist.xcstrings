@@ -41,13 +41,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Websites you allow can use the microphone."
+            "value": "Websites you allow can use the microphone. Skylark also uses it for voice search."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你允许的网站可以使用麦克风。"
+            "value": "你允许的网站可以使用麦克风。Skylark 也会用它进行语音搜索。"
           }
         }
       }
@@ -65,6 +65,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "你允许的网站可以使用你的位置。"
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "comment": "Speech recognition usage description shown in the system permission prompt",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark transcribes your voice into a search when you tap the microphone in the address bar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点按地址栏中的麦克风时，Skylark 会将你的语音转写为搜索内容。"
           }
         }
       }
