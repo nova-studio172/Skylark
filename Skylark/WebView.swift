@@ -421,6 +421,11 @@ enum WebViewConfigurator {
                 ? .desktop : .recommended
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.allowsBackForwardNavigationGestures = true
+        // Page extends under the floating glass bottom bar; inset the
+        // scrollable area so the page end can still be scrolled clear
+        // of the capsule (48pt bar + paddings).
+        webView.scrollView.contentInset.bottom = 72
+        webView.scrollView.verticalScrollIndicatorInsets.bottom = 72
         apply(to: webView, tab: tab, store: store)
         return webView
     }
@@ -844,20 +849,6 @@ struct WebView: UIViewRepresentable {
             guard let store, let linkURL = elementInfo.linkURL else {
                 completionHandler(nil)
                 return
-            }
-            // Per-site desktop override / global desktop default:
-            // re-apply UA + content mode before the load when the
-            // destination site wants a different mode than the tab.
-            if scheme.hasPrefix("http"),
-               navigationAction.targetFrame?.isMainFrame == true,
-               let tab = store.tabs.first(where: { $0.id == tabID }) {
-                let desktop = store.effectiveDesktopMode(
-                    host: url.host, tabDesktop: tab.desktopMode)
-                if desktop != tab.desktopMode {
-                    WebViewConfigurator.apply(to: webView, tab: tab,
-                                              store: store,
-                                              hostOverride: url.host)
-                }
             }
             let isPrivate = store.tabs.first { $0.id == tabID }?.isPrivate ?? false
             let configuration = UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in

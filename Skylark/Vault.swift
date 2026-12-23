@@ -214,7 +214,7 @@ final class Vault: ObservableObject {
         return normalizedHost(host)
     }
 
-    static func normalizedHost(_ host: String) -> String? {
+    nonisolated static func normalizedHost(_ host: String) -> String? {
         var value = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         // Strip a port if one slipped in with a bare host.
         if let colon = value.lastIndex(of: ":"),

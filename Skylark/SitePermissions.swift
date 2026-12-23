@@ -21,7 +21,7 @@ final class SystemPermissionGate: NSObject, CLLocationManagerDelegate {
 
     /// Canonical kind names used in persisted site decisions.
     /// "geolocation" was the JS API name used by an earlier build.
-    static func normalizedKind(_ kind: String) -> String {
+    nonisolated static func normalizedKind(_ kind: String) -> String {
         kind == "geolocation" ? "location" : kind
     }
 

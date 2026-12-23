@@ -47,7 +47,10 @@ struct ContentView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        // The bottom bar floats OVER the page (Safari-style): web content
+        // extends underneath the glass capsule/circles and shows through
+        // the blur. No opaque container behind the bar.
+        ZStack(alignment: .bottom) {
             ZStack {
                 ForEach(store.tabs) { item in
                     if item.id == store.selectedTabID {
@@ -66,18 +69,22 @@ struct ContentView: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
                             .glassCapsuleBackground()
-                            .padding(.bottom, 12)
+                            .padding(.bottom, 84)
                     }
                     .transition(.opacity)
                 }
             }
-            if editingAddress, !suggestions.isEmpty {
-                suggestionList
+            .ignoresSafeArea(.container, edges: .bottom)
+
+            VStack(spacing: 0) {
+                if editingAddress, !suggestions.isEmpty {
+                    suggestionList
+                }
+                if showFind {
+                    findBar
+                }
+                bottomBar
             }
-            if showFind {
-                findBar
-            }
-            bottomBar
         }
         .animation(.easeInOut(duration: 0.2), value: store.toast)
         .onChange(of: store.selectedTabID) { _, _ in
