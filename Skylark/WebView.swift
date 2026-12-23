@@ -1290,10 +1290,7 @@ struct WebView: UIViewRepresentable {
         private func captureFavicon(_ webView: WKWebView) {
             let pageURL = webView.url
             webView.evaluateJavaScript(
-                "(() => { const l = document.querySelector("
-                + "'link[rel~="icon"],link[rel="shortcut icon"],"
-                + "link[rel="apple-touch-icon"]');"
-                + " return l ? l.href : ''; })()",
+                "(() => { const l = document.querySelector('link[rel~=icon],link[rel=apple-touch-icon]'); return l ? l.href : ''; })()",
                 in: nil, in: .page) { [weak self] result in
                 guard let self,
                       case .success(let value) = result,
