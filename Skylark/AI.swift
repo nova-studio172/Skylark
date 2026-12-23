@@ -10,13 +10,13 @@ import WebKit
 // (aiBaseURL / aiModel / Keychain "aiAPIKey") migrate once into a
 // provider named "Default".
 
-struct AIKey: Identifiable, Codable, Equatable {
+struct AIKey: Identifiable, Codable, Equatable, Hashable {
     var id = UUID()
     var name: String = ""
     var enabled: Bool = true
 }
 
-struct AIProvider: Identifiable, Codable, Equatable {
+struct AIProvider: Identifiable, Codable, Equatable, Hashable {
     var id = UUID()
     var name: String = ""
     var baseURL: String = "https://api.openai.com/v1"

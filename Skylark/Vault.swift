@@ -206,7 +206,7 @@ final class Vault: ObservableObject {
 
     /// Extract and normalize the host from a URL string that may or
     /// may not carry a scheme ("example.com/login" works).
-    static func host(from urlString: String) -> String? {
+    nonisolated static func host(from urlString: String) -> String? {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let candidate = trimmed.contains("://") ? trimmed : "https://" + trimmed

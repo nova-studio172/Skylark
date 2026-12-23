@@ -22,6 +22,7 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Skylark/Skylark.entitlements
     info:
       path: Skylark/Info.plist
       properties:
@@ -45,6 +46,13 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Viewer
+            CFBundleURLName: com.nova-studio172.skylark
+            CFBundleURLSchemes:
+              - http
+              - https
+            LSHandlerRank: Default
   SkylarkWidgets:
     type: app-extension
     platform: iOS

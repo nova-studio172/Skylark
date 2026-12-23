@@ -30,6 +30,13 @@ struct SkylarkApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(store: store)
+                .onOpenURL { url in
+                    // Links handed to us as the (default) browser open
+                    // in a fresh tab, like Safari.
+                    guard let scheme = url.scheme?.lowercased(),
+                          scheme == "http" || scheme == "https" else { return }
+                    store.addTab(url: url)
+                }
         }
     }
 }

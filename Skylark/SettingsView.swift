@@ -113,9 +113,9 @@ struct SettingsView: View {
 
                 Section("Privacy & Security") {
                     NavigationLink {
-                        SitePermissionsView(store: store)
+                        WebsiteSettingsView(store: store)
                     } label: {
-                        Label("Website Permissions", systemImage: "hand.raised")
+                        Label("Website Settings", systemImage: "globe")
                     }
                     Toggle(isOn: $settings.blockPopups) {
                         Label("Block Pop-ups", systemImage: "rectangle.on.rectangle.slash")
@@ -1308,88 +1308,279 @@ struct DownloadsSettingsView: View {
     }
 }
 
-// MARK: - Website permissions
+// MARK: - Website settings
 
-struct SitePermissionsView: View {
+/// Settings > Website Settings, following the reference list:
+/// Content (always request desktop site), then Permissions with a
+/// global default per kind, then Exception Websites.
+struct WebsiteSettingsView: View {
     @ObservedObject var store: BrowserStore
-    @State private var confirmResetAll = false
+    @ObservedObject private var settings: Settings
 
-    private var hosts: [String] {
-        store.sitePermissions.keys.sorted()
+    init(store: BrowserStore) {
+        self.store = store
+        _settings = ObservedObject(wrappedValue: store.settings)
     }
 
     var body: some View {
-        List {
-            if hosts.isEmpty {
-                ContentUnavailableView(
-                    "No Website Permissions",
-                    systemImage: "hand.raised",
-                    description: Text("When a website asks for the camera, microphone, location or notifications, your decision will appear here."))
+        Form {
+            Section("Content") {
+                Toggle(isOn: $settings.alwaysRequestDesktop) {
+                    Label("Always Request Desktop Website",
+                          systemImage: "desktopcomputer")
+                }
+                .onChange(of: settings.alwaysRequestDesktop) { _, _ in
+                    store.refreshAllWebViews()
+                }
             }
-            ForEach(hosts, id: \.self) { host in
-                Section(host) {
-                    ForEach(kinds(for: host), id: \.self) { kind in
-                        HStack {
-                            Text(LocalizedStringKey(kindLabel(kind)))
-                            Spacer()
-                            Picker("", selection: decisionBinding(host: host,
-                                                                  kind: kind)) {
-                                Text("Allow").tag("allow")
-                                Text("Deny").tag("deny")
-                            }
-                            .pickerStyle(.segmented)
-                            .frame(width: 150)
-                        }
-                        .swipeActions {
-                            Button(role: .destructive) {
-                                store.resetPermission(host: host, kind: kind)
-                            } label: {
-                                Label("Reset", systemImage: "arrow.counterclockwise")
-                            }
-                        }
+
+            Section("Permissions") {
+                ForEach(SitePermissionKind.all) { kind in
+                    PermissionDefaultRow(store: store, kind: kind)
+                }
+            }
+
+            Section {
+                NavigationLink {
+                    ExceptionWebsitesView(store: store)
+                } label: {
+                    HStack {
+                        Label("Exception Websites", systemImage: "globe")
+                        Spacer()
+                        Text("\(store.exceptionHosts.count)")
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
-            if !hosts.isEmpty {
+        }
+        .navigationTitle("Website Settings")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// One permission kind with its global default. The subtitle is
+/// the current default, like the reference list.
+struct PermissionDefaultRow: View {
+    @ObservedObject var store: BrowserStore
+    let kind: SitePermissionKind
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: kind.icon)
+                .frame(width: 26)
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(LocalizedStringKey(kind.label))
+                Text(LocalizedStringKey(subtitle))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Picker("", selection: Binding(
+                get: { store.defaultDecision(kind: kind.id) },
+                set: { store.setDefaultDecision(kind: kind.id, decision: $0) }
+            )) {
+                Text("Ask Every Time").tag("ask")
+                Text("Allow").tag("allow")
+                Text("Block").tag("deny")
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+        }
+    }
+
+    private var subtitle: String {
+        switch store.defaultDecision(kind: kind.id) {
+        case "allow":
+            return kind.id == "autoplay"
+                ? "Allow Audio and Video" : "Allow"
+        case "deny": return "Block"
+        default: return "Ask Every Time"
+        }
+    }
+}
+
+/// Sites with any exception (permission decision or desktop
+/// override). Tap to edit, swipe to delete the whole exception.
+struct ExceptionWebsitesView: View {
+    @ObservedObject var store: BrowserStore
+    @State private var confirmResetAll = false
+
+    var body: some View {
+        List {
+            if store.exceptionHosts.isEmpty {
+                ContentUnavailableView(
+                    "No Exception Websites",
+                    systemImage: "globe",
+                    description: Text("When you change a permission or the desktop setting for a specific website, it will appear here."))
+            }
+            ForEach(store.exceptionHosts, id: \.self) { host in
+                NavigationLink {
+                    SiteSettingsDetailView(store: store, host: host)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(host)
+                        Text(exceptionSummary(host: host))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .swipeActions {
+                    Button(role: .destructive) {
+                        store.removeExceptions(host: host)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
+            }
+            if !store.exceptionHosts.isEmpty {
                 Section {
-                    Button("Reset All Permissions", role: .destructive) {
+                    Button("Reset All Exceptions", role: .destructive) {
                         confirmResetAll = true
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("Website Permissions")
+        .navigationTitle("Exception Websites")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Reset all website permissions?",
+        .confirmationDialog("Reset all website exceptions?",
                             isPresented: $confirmResetAll,
                             titleVisibility: .visible) {
             Button("Reset All", role: .destructive) {
                 store.resetAllPermissions()
+                store.refreshAllWebViews()
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Websites will ask again next time they need access.")
+            Text("Websites will use the global defaults again.")
         }
     }
 
-    private func kinds(for host: String) -> [String] {
-        (store.sitePermissions[host] ?? [:]).keys.sorted()
+    private func exceptionSummary(host: String) -> String {
+        let kinds = store.sitePermissions[host] ?? [:]
+        let parts = kinds.keys.sorted().map { kind -> String in
+            let name: String
+            switch kind {
+            case "desktop": name = String(localized: "Desktop Website")
+            case "autoplay": name = String(localized: "Autoplay")
+            case "camera": name = String(localized: "Camera")
+            case "location": name = String(localized: "Location")
+            case "microphone": name = String(localized: "Microphone")
+            case "notifications": name = String(localized: "Notifications")
+            case "persistentStorage":
+                name = String(localized: "Persistent Storage")
+            case "crossSiteCookies":
+                name = String(localized: "Cross-Site Cookies")
+            case "drm": name = String(localized: "DRM-Controlled Content")
+            case "deviceServices":
+                name = String(localized: "Device Apps and Services")
+            case "localNetwork":
+                name = String(localized: "Local Network Devices")
+            default: name = kind
+            }
+            let value = kinds[kind] == "allow"
+                ? String(localized: "Allow") : String(localized: "Block")
+            return "\(name): \(value)"
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Per-site settings: desktop override plus a decision per
+/// permission kind. "Ask Every Time" removes the exception so
+/// the global default applies. Used from Exception Websites and
+/// from the browser menu for the current site.
+struct SiteSettingsDetailView: View {
+    @ObservedObject var store: BrowserStore
+    let host: String
+
+    var body: some View {
+        Form {
+            Section("Content") {
+                Toggle(isOn: Binding(
+                    get: {
+                        store.effectiveDesktopMode(
+                            host: host,
+                            tabDesktop: store.selectedTab?.desktopMode ?? false)
+                    },
+                    set: { newValue in
+                        store.setDesktopOverride(host: host, desktop: newValue)
+                        store.refreshAllWebViews()
+                    }
+                )) {
+                    Label("Request Desktop Website",
+                          systemImage: "desktopcomputer")
+                }
+                if store.desktopOverride(host: host) != nil {
+                    Button("Use Global Default") {
+                        store.setDesktopOverride(host: host, desktop: nil)
+                        store.refreshAllWebViews()
+                    }
+                }
+            }
+
+            Section("Permissions") {
+                ForEach(SitePermissionKind.all) { kind in
+                    HStack(spacing: 12) {
+                        Image(systemName: kind.icon)
+                            .frame(width: 26)
+                            .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(LocalizedStringKey(kind.label))
+                            Text(subtitle(for: kind))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Picker("", selection: Binding(
+                            get: {
+                                store.permissionDecision(host: host,
+                                                         kind: kind.id)
+                                    ?? "ask"
+                            },
+                            set: { newValue in
+                                if newValue == "ask" {
+                                    store.resetPermission(host: host,
+                                                          kind: kind.id)
+                                } else {
+                                    store.recordPermission(
+                                        host: host, kind: kind.id,
+                                        decision: newValue)
+                                }
+                                store.refreshAllWebViews()
+                            }
+                        )) {
+                            Text("Ask Every Time").tag("ask")
+                            Text("Allow").tag("allow")
+                            Text("Block").tag("deny")
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                    }
+                }
+            }
+
+            if store.sitePermissions[host] != nil {
+                Section {
+                    Button("Delete Exception", role: .destructive) {
+                        store.removeExceptions(host: host)
+                    }
+                }
+            }
+        }
+        .navigationTitle(host)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func decisionBinding(host: String, kind: String) -> Binding<String> {
-        Binding(
-            get: { store.permissionDecision(host: host, kind: kind) ?? "deny" },
-            set: { store.recordPermission(host: host, kind: kind, decision: $0) })
-    }
-
-    private func kindLabel(_ kind: String) -> String {
-        switch kind {
-        case "camera": return "Camera"
-        case "microphone": return "Microphone"
-        case "location": return "Location"
-        case "notifications": return "Notifications"
-        default: return kind.capitalized
+    private func subtitle(for kind: SitePermissionKind) -> String {
+        if store.permissionDecision(host: host, kind: kind.id) != nil {
+            return String(localized: "Exception for this website")
+        }
+        switch store.defaultDecision(kind: kind.id) {
+        case "allow": return String(localized: "Default: Allow")
+        case "deny": return String(localized: "Default: Block")
+        default: return String(localized: "Default: Ask Every Time")
         }
     }
 }

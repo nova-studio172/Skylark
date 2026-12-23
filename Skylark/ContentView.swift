@@ -12,6 +12,7 @@ struct ContentView: View {
     @State private var showMenu = false
     @State private var showShare = false
     @State private var showSettings = false
+    @State private var showSiteSettings = false
     @State private var showHistory = false
     @State private var showBookmarks = false
     @State private var showDownloads = false
@@ -107,6 +108,13 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView(store: store) }
+        .sheet(isPresented: $showSiteSettings) {
+            NavigationStack {
+                if let host = URL(string: tab?.urlString ?? "")?.host {
+                    SiteSettingsDetailView(store: store, host: host)
+                }
+            }
+        }
         .sheet(isPresented: $showHistory) { HistoryView(store: store) }
         .sheet(isPresented: $showBookmarks) { BookmarksView(store: store) }
         .sheet(isPresented: $showDownloads) { DownloadsView(store: store) }
@@ -433,12 +441,7 @@ struct ContentView: View {
     }
 
     private var bottomBar: some View {
-        VStack(spacing: 4) {
-            if let tab, tab.isLoading {
-                ProgressView(value: tab.progress)
-                    .progressViewStyle(.linear)
-                    .padding(.horizontal, 18)
-            }
+        Group {
             if editingAddress {
                 editingBar
             } else {
@@ -446,8 +449,34 @@ struct ContentView: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.bottom, 6)
+        // Extra room below the capsule for the loading bar that hangs
+        // underneath it (see capsuleLoadingBar), so it never overlaps
+        // the home indicator and the bar does not jump when loading starts.
+        .padding(.bottom, 12)
         .padding(.top, 2)
+    }
+
+    /// Thin rounded loading bar on the capsule's bottommost edge line.
+    /// It spans only the straight segment of that edge (parallel to the
+    /// x-axis, between where the rounded corners begin): the capsule is
+    /// 48pt tall, so its corner radius is 24pt and the bar is inset by
+    /// that radius on both sides.
+    private var capsuleLoadingBar: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.secondary.opacity(0.18))
+                Capsule()
+                    .fill(Color.blue)
+                    .frame(width: geo.size.width
+                           * min(max(tab?.progress ?? 0, 0), 1))
+            }
+        }
+        .frame(height: 3)
+        .padding(.horizontal, 24)
+        .opacity(tab?.isLoading == true ? 1 : 0)
+        .animation(.linear(duration: 0.2), value: tab?.progress)
+        .allowsHitTesting(false)
     }
 
     /// Back | capsule (menu · domain · reload) | tabs. Swipe the capsule
@@ -531,6 +560,9 @@ struct ContentView: View {
             .padding(.horizontal, 6)
             .frame(height: 48)
             .glassCapsuleBackground()
+            .overlay(alignment: .bottom) {
+                capsuleLoadingBar.offset(y: 1.5)
+            }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 48)
                     .onEnded { value in
@@ -582,6 +614,9 @@ struct ContentView: View {
             .padding(.horizontal, 14)
             .frame(height: 48)
             .glassCapsuleBackground()
+            .overlay(alignment: .bottom) {
+                capsuleLoadingBar.offset(y: 1.5)
+            }
 
             Button("Cancel") {
                 editingAddress = false
@@ -633,6 +668,10 @@ struct ContentView: View {
             MenuItem(title: "Find in Page", icon: "magnifyingglass") { showFind = true },
             MenuItem(title: tab?.desktopMode == true ? "Mobile Site" : "Desktop Site",
                      icon: "desktopcomputer") { toggleDesktopMode() },
+            MenuItem(title: "Website Settings", icon: "globe",
+                     enabled: URL(string: tab?.urlString ?? "")?.host != nil) {
+                showSiteSettings = true
+            },
             MenuItem(title: "Download Page", icon: "arrow.down.to.line",
                      enabled: !(tab?.urlString.isEmpty ?? true)) {
                 downloadCurrentPage()
@@ -714,7 +753,7 @@ struct ContentView: View {
         }
         // Tall fixed detent: every row fits without scrolling
         // (17 rows x 44pt + header).
-        .presentationDetents([.height(820), .large])
+        .presentationDetents([.height(864), .large])
         .presentationDragIndicator(.hidden)
     }
 
@@ -880,8 +919,21 @@ struct ContentView: View {
         switch kind {
         case "camera": return String(localized: "the camera")
         case "microphone": return String(localized: "the microphone")
-        case "location": return String(localized: "your location")
+        case "cameraAndMicrophone":
+            return String(localized: "the camera and microphone")
+        case "location", "geolocation":
+            return String(localized: "your location")
         case "notifications": return String(localized: "notifications")
+        case "autoplay": return String(localized: "autoplay")
+        case "persistentStorage":
+            return String(localized: "persistent storage")
+        case "crossSiteCookies":
+            return String(localized: "cross-site cookies")
+        case "drm": return String(localized: "DRM-controlled content")
+        case "deviceServices":
+            return String(localized: "device apps and services")
+        case "localNetwork":
+            return String(localized: "local network devices")
         default: return kind
         }
     }
@@ -894,7 +946,13 @@ struct ContentView: View {
 
     private func toggleDesktopMode() {
         guard let tab else { return }
-        store.updateTab(tab.id) { $0.desktopMode.toggle() }
+        let newValue = !tab.desktopMode
+        // Persist as a per-site override so the choice sticks for
+        // this site (visible under Exception Websites).
+        if let host = URL(string: tab.urlString)?.host {
+            store.setDesktopOverride(host: host, desktop: newValue)
+        }
+        store.updateTab(tab.id) { $0.desktopMode = newValue }
         if let updated = store.tabs.first(where: { $0.id == tab.id }),
            let webView = store.webViews[tab.id] {
             WebViewConfigurator.apply(to: webView, tab: updated, store: store)

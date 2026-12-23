@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Default-browser entitlement. Requires Apple approval for App Store
+     distribution; unsigned builds and SideStore re-signing may strip it,
+     in which case iOS simply will not offer Skylark as a default browser.
+     Kept so properly signed builds register the browser identity. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.web-browser</key>
+	<true/>
+</dict>
+</plist>

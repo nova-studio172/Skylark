@@ -56,10 +56,58 @@ enum AdBlock {
         UserDefaults.standard.object(forKey: "preventCrossSiteTracking") as? Bool ?? true
     }
 
+    /// Per-site cross-site-cookie decisions from Website Settings,
+    /// read from defaults like preventCrossSiteTracking. "allow"
+    /// hosts are exempt from the third-party block-cookies rule;
+    /// "deny" hosts get it even when the global toggle is off.
+    /// Global default allow/deny applies to every other site;
+    /// "ask" falls back to the preventCrossSiteTracking toggle.
+    static var crossSiteCookiePolicy: (blockAll: Bool, exemptHosts: [String],
+                                       blockedHosts: [String]) {
+        let defaults = UserDefaults.standard
+        var exempt: [String] = []
+        var blocked: [String] = []
+        if let data = defaults.data(forKey: "sitePermissions"),
+           let value = try? JSONDecoder().decode(
+               [String: [String: String]].self, from: data) {
+            for (host, kinds) in value {
+                switch kinds["crossSiteCookies"] {
+                case "allow": exempt.append(host)
+                case "deny": blocked.append(host)
+                default: break
+                }
+            }
+        }
+        var globalDefault = "ask"
+        if let data = defaults.data(forKey: "sitePermissionDefaults"),
+           let value = try? JSONDecoder().decode(
+               [String: String].self, from: data),
+           let stored = value["crossSiteCookies"] {
+            globalDefault = stored
+        }
+        let blockAll: Bool
+        switch globalDefault {
+        case "allow": blockAll = false
+        case "deny": blockAll = true
+        default: blockAll = preventCrossSiteTracking
+        }
+        return (blockAll, exempt.sorted(), blocked.sorted())
+    }
+
     private static func currentSignature(blocking: Bool = true) -> String {
-        signature(for: currentFilterText())
-            + (preventCrossSiteTracking ? "-xsite" : "")
+        let policy = crossSiteCookiePolicy
+        return signature(for: currentFilterText())
+            + (policy.blockAll ? "-xsite" : "")
+            + (policy.exemptHosts.isEmpty
+               ? "" : "-exempt" + policy.exemptHosts.joined(separator: ","))
+            + (policy.blockedHosts.isEmpty
+               ? "" : "-blocked" + policy.blockedHosts.joined(separator: ","))
             + (blocking ? "" : "-cookiesonly")
+    }
+
+    /// url-filter regex matching pages on a host (for top-url rules).
+    private static func topURLPattern(host: String) -> String {
+        "^https?://([^/]*\\.)?" + regexFragment(host) + "([/:?#]|$)"
     }
 
     // MARK: - Rule parsing
@@ -303,13 +351,33 @@ enum AdBlock {
                              urlPatterns: [String] = [],
                              preventCrossSiteTracking: Bool = false) -> String {
         var rules: [[String: Any]] = []
-        if preventCrossSiteTracking {
+        let policy = crossSiteCookiePolicy
+        if policy.blockAll {
             // Block cookies on every third-party load (Safari-style
-            // cross-site tracking prevention at the rule-list level).
+            // cross-site tracking prevention at the rule-list level),
+            // exempting sites the user allowed in Website Settings.
+            var trigger: [String: Any] = [
+                "url-filter": ".*",
+                "load-type": ["third-party"],
+            ]
+            if !policy.exemptHosts.isEmpty {
+                trigger["unless-top-url"] =
+                    policy.exemptHosts.map { topURLPattern(host: $0) }
+            }
+            rules.append([
+                "trigger": trigger,
+                "action": ["type": "block-cookies"],
+            ])
+        } else if !policy.blockedHosts.isEmpty {
+            // Global allow/ask with tracking prevention off: block
+            // third-party cookies only on sites set to deny.
             rules.append([
                 "trigger": [
                     "url-filter": ".*",
                     "load-type": ["third-party"],
+                    "if-top-url": policy.blockedHosts.map {
+                        topURLPattern(host: $0)
+                    },
                 ],
                 "action": ["type": "block-cookies"],
             ])
@@ -362,7 +430,8 @@ enum AdBlock {
         let sig = currentSignature(blocking: blocking)
         if let cachedList, cachedSignature == sig { return cachedList }
         if let compileTask, compileSignature == sig { return await compileTask.value }
-        let crossSite = preventCrossSiteTracking
+        let policy = crossSiteCookiePolicy
+        let crossSite = policy.blockAll || !policy.blockedHosts.isEmpty
         let task = Task { @MainActor () -> WKContentRuleList? in
             let parsed = blocking ? currentRules() : ParsedRules()
             guard !parsed.domains.isEmpty || !parsed.urlPatterns.isEmpty

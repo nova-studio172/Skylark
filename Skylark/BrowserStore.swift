@@ -11,7 +11,17 @@ struct PendingPermissionRequest: Identifiable {
     let host: String
     /// e.g. "camera", "microphone", "location", "notifications".
     let kind: String
-    let continuation: CheckedContinuation<Bool, Never>
+    let continuation: CheckedContinuation<SitePermissionPromptResult, Never>
+}
+
+/// Outcome of the in-browser site prompt, before the system check.
+struct SitePermissionPromptResult {
+    let allowed: Bool
+    /// The user chose Allow/Deny (not Allow Once), so the decision
+    /// was persisted.
+    let remember: Bool
+    /// The decision came from storage rather than a fresh prompt.
+    let wasStored: Bool
 }
 
 /// A login captured on submit, waiting for Save / Not Now.
@@ -44,8 +54,12 @@ final class BrowserStore: ObservableObject {
     /// Most recent searches first, capped at 20. Never recorded from
     /// private tabs.
     @Published var recentSearches: [String] = []
-    /// host -> kind -> "allow" / "deny".
+    /// host -> kind -> "allow" / "deny". Per-site exceptions,
+    /// including kind "desktop" for the desktop-site override.
     @Published var sitePermissions: [String: [String: String]] = [:]
+    /// kind -> "allow" / "deny" / "ask": global defaults from
+    /// Settings > Website Settings. Missing = built-in default.
+    @Published var permissionDefaults: [String: String] = [:]
     @Published var pendingPermission: PendingPermissionRequest?
     @Published var pendingPasswordSave: PendingPasswordSave?
 
@@ -312,16 +326,81 @@ final class BrowserStore: ObservableObject {
 
     func permissionDecision(host: String, kind: String) -> String? {
         guard let normalized = Vault.normalizedHost(host) else { return nil }
-        return sitePermissions[normalized]?[kind]
+        return sitePermissions[normalized]?[
+            SystemPermissionGate.normalizedKind(kind)]
+    }
+
+    /// Global default for a kind ("allow" / "deny" / "ask").
+    func defaultDecision(kind: String) -> String {
+        let kind = SystemPermissionGate.normalizedKind(kind)
+        if let stored = permissionDefaults[kind] { return stored }
+        return SitePermissionKind.kind(kind)?.defaultDecision ?? "ask"
+    }
+
+    func setDefaultDecision(kind: String, decision: String) {
+        permissionDefaults[SystemPermissionGate.normalizedKind(kind)] = decision
+        if let data = try? JSONEncoder().encode(permissionDefaults) {
+            defaults.set(data, forKey: "sitePermissionDefaults")
+        }
+        refreshAllWebViews()
+    }
+
+    /// Per-site exception if present, else the global default.
+    /// "ask" means the user must be prompted.
+    func effectiveDecision(host: String, kind: String) -> String {
+        permissionDecision(host: host, kind: kind) ?? defaultDecision(kind: kind)
+    }
+
+    /// Hosts with any exception (permission or desktop override).
+    var exceptionHosts: [String] {
+        sitePermissions.keys.sorted()
+    }
+
+    func removeExceptions(host: String) {
+        sitePermissions[host] = nil
+        persistSitePermissions()
+        refreshAllWebViews()
+    }
+
+    // MARK: - Desktop site (global default + per-site override)
+
+    func desktopOverride(host: String) -> Bool? {
+        switch permissionDecision(host: host, kind: "desktop") {
+        case "allow": return true
+        case "deny": return false
+        default: return nil
+        }
+    }
+
+    func setDesktopOverride(host: String, desktop: Bool?) {
+        if let desktop {
+            recordPermission(host: host, kind: "desktop",
+                             decision: desktop ? "allow" : "deny")
+        } else if let normalized = Vault.normalizedHost(host) {
+            resetPermission(host: normalized, kind: "desktop")
+        }
+    }
+
+    /// Effective desktop mode for a host: per-site override wins,
+    /// then the global "always request desktop" default, then the
+    /// tab's current mode.
+    func effectiveDesktopMode(host: String?, tabDesktop: Bool) -> Bool {
+        if let host, let override = desktopOverride(host: host) {
+            return override
+        }
+        if settings.alwaysRequestDesktop { return true }
+        return tabDesktop
     }
 
     func recordPermission(host: String, kind: String, decision: String) {
         guard let normalized = Vault.normalizedHost(host) else { return }
-        sitePermissions[normalized, default: [:]][kind] = decision
+        sitePermissions[normalized, default: [:]][
+            SystemPermissionGate.normalizedKind(kind)] = decision
         persistSitePermissions()
     }
 
     func resetPermission(host: String, kind: String) {
+        let kind = SystemPermissionGate.normalizedKind(kind)
         sitePermissions[host]?[kind] = nil
         if sitePermissions[host]?.isEmpty == true {
             sitePermissions[host] = nil
@@ -340,11 +419,70 @@ final class BrowserStore: ObservableObject {
         }
     }
 
+    /// Full website-permission flow: the site's own decision first
+    /// (stored, or asked via ContentView's alert), then the matching
+    /// iOS authorization. The website is granted only when both
+    /// allow it; a missing system permission is requested on the
+    /// spot, and a denied one denies the site with a toast pointing
+    /// at Settings. A fresh remembered "allow" that the system then
+    /// blocks is not kept, so the site asks again once the user has
+    /// enabled the system permission.
+    func authorizePermission(host: String, kind: String) async -> Bool {
+        let kind = SystemPermissionGate.normalizedKind(kind)
+        let result = await requestPermission(host: host, kind: kind)
+        guard result.allowed else { return false }
+        let systemGranted = await SystemPermissionGate.shared
+            .requestSystemAccess(for: kind)
+        guard systemGranted else {
+            if result.remember && !result.wasStored {
+                resetPermission(
+                    host: Vault.normalizedHost(host) ?? host, kind: kind)
+            }
+            showToast(Self.systemPermissionToast(for: kind))
+            return false
+        }
+        return true
+    }
+
+    private static func systemPermissionToast(for kind: String) -> String {
+        switch kind {
+        case "camera":
+            return String(localized: "Camera is off for Skylark. Turn it on in Settings > Privacy & Security > Camera.")
+        case "microphone":
+            return String(localized: "Microphone is off for Skylark. Turn it on in Settings > Privacy & Security > Microphone.")
+        case "cameraAndMicrophone":
+            return String(localized: "Camera or microphone is off for Skylark. Turn them on in Settings > Privacy & Security.")
+        case "location":
+            return String(localized: "Location is off for Skylark. Turn it on in Settings > Privacy & Security > Location Services.")
+        case "notifications":
+            return String(localized: "Notifications are off for Skylark. Turn them on in Settings > Notifications > Skylark.")
+        default:
+            return String(localized: "This permission is off for Skylark. Turn it on in Settings.")
+        }
+    }
+
     /// Ask the user (via ContentView's alert) unless a decision is
-    /// already stored for this host+kind.
-    func requestPermission(host: String, kind: String) async -> Bool {
+    /// already stored for this host+kind. Persisting is handled by
+    /// `resolvePermission`; callers must not record again.
+    func requestPermission(host: String, kind: String) async
+        -> SitePermissionPromptResult {
+        let kind = SystemPermissionGate.normalizedKind(kind)
         if let decision = permissionDecision(host: host, kind: kind) {
-            return decision == "allow"
+            return SitePermissionPromptResult(
+                allowed: decision == "allow", remember: true, wasStored: true)
+        }
+        // Global default: allow skips the prompt (the system gate in
+        // authorizePermission still applies), deny blocks silently,
+        // ask falls through to the prompt.
+        switch defaultDecision(kind: kind) {
+        case "allow":
+            return SitePermissionPromptResult(
+                allowed: true, remember: false, wasStored: true)
+        case "deny":
+            return SitePermissionPromptResult(
+                allowed: false, remember: false, wasStored: true)
+        default:
+            break
         }
         return await withCheckedContinuation { continuation in
             permissionQueue.append(PendingPermissionRequest(
@@ -367,7 +505,8 @@ final class BrowserStore: ObservableObject {
         }
         permissionQueue.removeAll { $0.id == request.id }
         pendingPermission = permissionQueue.first
-        request.continuation.resume(returning: allow)
+        request.continuation.resume(returning: SitePermissionPromptResult(
+            allowed: allow, remember: remember, wasStored: false))
     }
 
     // MARK: - Autofill
@@ -660,9 +799,21 @@ final class BrowserStore: ObservableObject {
         if let data = defaults.data(forKey: "userscripts"),
            let value = try? decoder.decode([Userscript].self, from: data) { userscripts = value }
         recentSearches = defaults.stringArray(forKey: "recentSearches") ?? []
+        if let data = defaults.data(forKey: "sitePermissionDefaults"),
+           let value = try? decoder.decode([String: String].self, from: data) {
+            permissionDefaults = value
+        }
         if let data = defaults.data(forKey: "sitePermissions"),
            let value = try? decoder.decode([String: [String: String]].self, from: data) {
-            sitePermissions = value
+            // Earlier builds stored location under the JS API name.
+            sitePermissions = value.mapValues { kinds in
+                var kinds = kinds
+                if let legacy = kinds.removeValue(forKey: "geolocation"),
+                   kinds["location"] == nil {
+                    kinds["location"] = legacy
+                }
+                return kinds
+            }
         }
     }
 

@@ -1,4 +1,5 @@
 import CoreLocation
+import UserNotifications
 import SwiftUI
 import WebKit
 
@@ -134,13 +135,290 @@ enum WebViewConfigurator {
     })();
     """#
 
+
+    /// WKWebView has no Web Notifications API. This shim routes
+    /// Notification.requestPermission through the native site +
+    /// system permission flow (`skylarkPermission` handler); the
+    /// native side answers via `window.__skylarkPermissionResult`.
+    /// Showing a notification posts back to native, which re-checks
+    /// both permissions before scheduling a local notification.
+    /// `navigator.permissions.query` is answered the same way for
+    /// the kinds Skylark gates.
+    static let notificationScript = #"""
+    (function() {
+      if (window.__skylarkNotifications) return;
+      window.__skylarkNotifications = true;
+      var callbacks = {};
+      var nextID = 1;
+      window.__skylarkPermissionResult = function(id, value) {
+        var entry = callbacks[id];
+        if (!entry) return;
+        delete callbacks[id];
+        entry(value);
+      };
+      function post(payload, callback) {
+        var id = nextID++;
+        callbacks[id] = callback;
+        payload.id = id;
+        payload.host = location.hostname.toLowerCase();
+        try {
+          window.webkit.messageHandlers.skylarkPermission.postMessage(payload);
+        } catch (e) {
+          window.__skylarkPermissionResult(id, 'denied');
+        }
+      }
+      var permission = 'default';
+      function SkylarkNotification(title, options) {
+        options = options || {};
+        this.title = String(title || '');
+        this.body = String(options.body || '');
+        this.tag = String(options.tag || '');
+        this.onclick = null;
+        this.onclose = null;
+        this.onerror = null;
+        this.onshow = null;
+        // Native re-checks the stored site decision and the system
+        // authorization, so this is safe even when `permission`
+        // has not been refreshed since page load.
+        try {
+          window.webkit.messageHandlers.skylarkPermission.postMessage({
+            kind: 'notificationShow',
+            title: this.title,
+            body: this.body,
+            tag: this.tag,
+            host: location.hostname.toLowerCase()
+          });
+        } catch (e) {}
+      }
+      SkylarkNotification.prototype.close = function() {
+        if (typeof this.onclose === 'function') this.onclose();
+      };
+      SkylarkNotification.requestPermission = function(callback) {
+        return new Promise(function(resolve) {
+          post({kind: 'notifications'}, function(value) {
+            permission = value === 'granted' ? 'granted' : 'denied';
+            if (typeof callback === 'function') callback(permission);
+            resolve(permission);
+          });
+        });
+      };
+      try {
+        Object.defineProperty(SkylarkNotification, 'permission', {
+          configurable: true,
+          get: function() { return permission; }
+        });
+        Object.defineProperty(window, 'Notification', {
+          configurable: true, writable: true, value: SkylarkNotification
+        });
+      } catch (e) {}
+      try {
+        if (navigator.permissions && navigator.permissions.query) {
+          var origQuery = navigator.permissions.query.bind(navigator.permissions);
+          navigator.permissions.query = function(descriptor) {
+            var name = descriptor && descriptor.name;
+            var kinds = {
+              'notifications': 'notifications',
+              'geolocation': 'location',
+              'camera': 'camera',
+              'microphone': 'microphone'
+            };
+            if (!kinds[name]) return origQuery(descriptor);
+            return new Promise(function(resolve) {
+              post({kind: 'permissionQuery', queryKind: kinds[name]},
+                   function(state) {
+                if (name === 'notifications' && state === 'granted') {
+                  permission = 'granted';
+                }
+                resolve({
+                  name: name,
+                  state: state,
+                  onchange: null,
+                  addEventListener: function() {},
+                  removeEventListener: function() {},
+                  dispatchEvent: function() { return false; }
+                });
+              });
+            });
+          };
+        }
+      } catch (e) {}
+    })();
+    """#
+
+    /// Website Settings guards for permissions WKWebView has no
+    /// native delegate for: autoplay, persistent storage, DRM/EME,
+    /// device services (USB/Bluetooth/HID/Serial) and local-network
+    /// fetch/XHR. Each routes through the native site-permission
+    /// flow (per-site exception, else global default, else prompt)
+    /// via `skylarkPermission`; native answers through
+    /// `window.__skylarkGenericPermissionResult`.
+    static let sitePermissionsScript = #"""
+(function() {
+  if (window.__skylarkSitePermissions) return;
+  window.__skylarkSitePermissions = true;
+  var callbacks = {};
+  var nextID = 1;
+  window.__skylarkGenericPermissionResult = function(id, granted) {
+    var entry = callbacks[id];
+    if (!entry) return;
+    delete callbacks[id];
+    entry(!!granted);
+  };
+  function ask(kind) {
+    return new Promise(function(resolve) {
+      var id = nextID++;
+      callbacks[id] = resolve;
+      try {
+        window.webkit.messageHandlers.skylarkPermission.postMessage({
+          kind: 'genericPermission', queryKind: kind, id: id,
+          host: location.hostname.toLowerCase()
+        });
+      } catch (e) {
+        delete callbacks[id];
+        resolve(false);
+      }
+    });
+  }
+  function denied(name) {
+    return new DOMException('Permission denied', name || 'NotAllowedError');
+  }
+
+  // Autoplay: media that starts without a recent user gesture is
+  // paused and routed through the site-permission flow; allowed
+  // playback resumes, denied stays paused. User-initiated play
+  // (tap/click/key shortly before) is never touched.
+  var lastGesture = 0;
+  ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function(type) {
+    document.addEventListener(type, function() {
+      lastGesture = Date.now();
+    }, true);
+  });
+  document.addEventListener('play', function(event) {
+    var media = event.target;
+    if (!media || (media.tagName !== 'VIDEO' && media.tagName !== 'AUDIO')) return;
+    if (Date.now() - lastGesture < 1500) return;
+    if (media.__skylarkAutoplayApproved) return;
+    if (media.__skylarkAutoplayChecking) { media.pause(); return; }
+    media.__skylarkAutoplayChecking = true;
+    media.pause();
+    ask('autoplay').then(function(granted) {
+      media.__skylarkAutoplayChecking = false;
+      if (granted) {
+        media.__skylarkAutoplayApproved = true;
+        var p = media.play();
+        if (p && p.catch) p.catch(function() {});
+      }
+    });
+  }, true);
+
+  // Persistent storage.
+  try {
+    if (navigator.storage && navigator.storage.persist) {
+      var origPersist = navigator.storage.persist.bind(navigator.storage);
+      navigator.storage.persist = function() {
+        return ask('persistentStorage').then(function(granted) {
+          return granted ? origPersist() : false;
+        });
+      };
+    }
+  } catch (e) {}
+
+  // DRM / EME.
+  try {
+    if (navigator.requestMediaKeySystemAccess) {
+      var origEME = navigator.requestMediaKeySystemAccess.bind(navigator);
+      navigator.requestMediaKeySystemAccess = function(keySystem, configs) {
+        return ask('drm').then(function(granted) {
+          if (!granted) throw denied('NotSupportedError');
+          return origEME(keySystem, configs);
+        });
+      };
+    }
+  } catch (e) {}
+
+  // Device apps and services: WebUSB / WebBluetooth / WebHID / WebSerial.
+  [['usb', 'requestDevice'], ['bluetooth', 'requestDevice'],
+   ['hid', 'requestDevice'], ['serial', 'requestPort']].forEach(function(pair) {
+    try {
+      var api = navigator[pair[0]];
+      if (!api || !api[pair[1]]) return;
+      var orig = api[pair[1]].bind(api);
+      api[pair[1]] = function() {
+        var args = arguments;
+        return ask('deviceServices').then(function(granted) {
+          if (!granted) throw denied();
+          return orig.apply(null, args);
+        });
+      };
+    } catch (e) {}
+  });
+
+  // Local network devices: fetch/XHR to private, loopback or .local
+  // hosts goes through the permission flow. fetch can wait for the
+  // answer; XHR cannot, so it uses the last known decision and
+  // triggers the prompt for next time when undecided.
+  function isLocalURL(url) {
+    try {
+      var host = new URL(String(url), location.href).hostname.toLowerCase();
+      if (host === 'localhost' || host.slice(-6) === '.local') return true;
+      var m = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+      if (!m) return false;
+      var a = +m[1], b = +m[2];
+      return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) ||
+             (a === 192 && b === 168) || (a === 169 && b === 254);
+    } catch (e) { return false; }
+  }
+  var localDecision = null;
+  try {
+    var origFetch = window.fetch.bind(window);
+    window.fetch = function(input, init) {
+      var url = (input && input.url) ? input.url : input;
+      if (!isLocalURL(url)) return origFetch(input, init);
+      return ask('localNetwork').then(function(granted) {
+        localDecision = granted;
+        if (!granted) throw new TypeError('Local network access denied');
+        return origFetch(input, init);
+      });
+    };
+  } catch (e) {}
+  try {
+    var origOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url) {
+      this.__skylarkLocalBlocked = isLocalURL(url) && localDecision !== true;
+      if (isLocalURL(url) && localDecision === null) {
+        ask('localNetwork').then(function(granted) { localDecision = granted; });
+      }
+      return origOpen.apply(this, arguments);
+    };
+    var origSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function() {
+      if (this.__skylarkLocalBlocked) {
+        throw denied('SecurityError');
+      }
+      return origSend.apply(this, arguments);
+    };
+  } catch (e) {}
+})();
+    """#
+
     @MainActor
     static func makeWebView(tab: BrowserTab, store: BrowserStore) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = tab.isPrivate ? .nonPersistent() : .default()
         config.allowsInlineMediaPlayback = true
+        // Autoplay default/exception for this tab's site: "block"
+        // requires a user gesture for audio and video; "allow" and
+        // "ask" leave playback to the JS guard, which prompts.
+        let tabHost = URL(string: tab.urlString)?.host ?? ""
+        if store.effectiveDecision(host: tabHost, kind: "autoplay") == "deny" {
+            config.mediaTypesRequiringUserActionForPlayback = .all
+        } else {
+            config.mediaTypesRequiringUserActionForPlayback = []
+        }
         config.defaultWebpagePreferences.preferredContentMode =
-            tab.desktopMode ? .desktop : .recommended
+            store.effectiveDesktopMode(host: tabHost,
+                                       tabDesktop: tab.desktopMode)
+                ? .desktop : .recommended
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.allowsBackForwardNavigationGestures = true
         apply(to: webView, tab: tab, store: store)
@@ -150,14 +428,22 @@ enum WebViewConfigurator {
     /// (Re)apply UA, user scripts and content rules. Safe to call on live views;
     /// script/rule changes take effect on next navigation.
     @MainActor
-    static func apply(to webView: WKWebView, tab: BrowserTab, store: BrowserStore) {
-        if tab.desktopMode {
+    static func apply(to webView: WKWebView, tab: BrowserTab,
+                      store: BrowserStore, hostOverride: String? = nil) {
+        let host = hostOverride ?? webView.url?.host
+            ?? URL(string: tab.urlString)?.host
+        let desktop = store.effectiveDesktopMode(host: host,
+                                                 tabDesktop: tab.desktopMode)
+        if desktop {
             webView.customUserAgent = store.settings.effectiveUserAgent ?? desktopUA
         } else {
             webView.customUserAgent = store.settings.effectiveUserAgent
         }
         webView.configuration.defaultWebpagePreferences.preferredContentMode =
-            tab.desktopMode ? .desktop : .recommended
+            desktop ? .desktop : .recommended
+        if tab.desktopMode != desktop {
+            store.updateTab(tab.id) { $0.desktopMode = desktop }
+        }
 
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
@@ -209,6 +495,16 @@ enum WebViewConfigurator {
             injectionTime: .atDocumentStart,
             forMainFrameOnly: false,
             in: .page))
+        controller.addUserScript(WKUserScript(
+            source: notificationScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false,
+            in: .page))
+        controller.addUserScript(WKUserScript(
+            source: sitePermissionsScript,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false,
+            in: .page))
         if store.settings.savePasswords || store.settings.autofillCards
             || store.settings.autofillAddresses {
             controller.addUserScript(WKUserScript(
@@ -230,7 +526,9 @@ enum WebViewConfigurator {
         // Full blocking list when content blocking is on; cookies-only
         // list when only cross-site tracking prevention is on.
         let blocking = store.settings.adBlockEnabled
-        if blocking || store.settings.preventCrossSiteTracking {
+        let cookiePolicy = AdBlock.crossSiteCookiePolicy
+        if blocking || cookiePolicy.blockAll
+            || !cookiePolicy.blockedHosts.isEmpty {
             if let ready = AdBlock.readyRuleList(blocking: blocking) {
                 // Synchronous attach: covered before first navigation.
                 controller.add(ready)
@@ -238,8 +536,7 @@ enum WebViewConfigurator {
                 Task { @MainActor in
                     guard let list = await AdBlock.compiledRuleList(blocking: blocking),
                           applyGeneration(for: webView) == generation,
-                          store.settings.adBlockEnabled == blocking,
-                          blocking || store.settings.preventCrossSiteTracking
+                          store.settings.adBlockEnabled == blocking
                     else { return }
                     controller.add(list)
                 }
@@ -388,6 +685,20 @@ struct WebView: UIViewRepresentable {
                 decisionHandler(.cancel)
                 return
             }
+            // Per-site desktop override / global desktop default:
+            // re-apply UA + content mode before the load when the
+            // destination site wants a different mode than the tab.
+            if scheme.hasPrefix("http"),
+               navigationAction.targetFrame?.isMainFrame == true,
+               let tab = store.tabs.first(where: { $0.id == tabID }) {
+                let desktop = store.effectiveDesktopMode(
+                    host: url.host, tabDesktop: tab.desktopMode)
+                if desktop != tab.desktopMode {
+                    WebViewConfigurator.apply(to: webView, tab: tab,
+                                              store: store,
+                                              hostOverride: url.host)
+                }
+            }
             let isPrivate = store.tabs.first { $0.id == tabID }?.isPrivate ?? false
             // target=_blank / window.open: new tab, loaded programmatically
             // by the store, so it cannot escape to an app either.
@@ -472,7 +783,21 @@ struct WebView: UIViewRepresentable {
                     store.showToast(String(localized: "Blocked popup"))
                     return nil
                 }
-                let isPrivate = store.tabs.first { $0.id == tabID }?.isPrivate ?? false
+                // Per-site desktop override / global desktop default:
+            // re-apply UA + content mode before the load when the
+            // destination site wants a different mode than the tab.
+            if scheme.hasPrefix("http"),
+               navigationAction.targetFrame?.isMainFrame == true,
+               let tab = store.tabs.first(where: { $0.id == tabID }) {
+                let desktop = store.effectiveDesktopMode(
+                    host: url.host, tabDesktop: tab.desktopMode)
+                if desktop != tab.desktopMode {
+                    WebViewConfigurator.apply(to: webView, tab: tab,
+                                              store: store,
+                                              hostOverride: url.host)
+                }
+            }
+            let isPrivate = store.tabs.first { $0.id == tabID }?.isPrivate ?? false
                 store.addTab(private: isPrivate, url: url)
             } else if !store.settings.blockAppRedirects,
                       !["about", "data", "blob", "file"].contains(scheme) {
@@ -501,18 +826,13 @@ struct WebView: UIViewRepresentable {
             case .cameraAndMicrophone: kind = "cameraAndMicrophone"
             @unknown default: kind = "cameraAndMicrophone"
             }
-            switch store.permissionDecision(host: host, kind: kind) {
-            case "allow":
-                decisionHandler(.grant)
-            case "deny":
-                decisionHandler(.deny)
-            default:
-                Task { @MainActor in
-                    let allowed = await store.requestPermission(host: host, kind: kind)
-                    store.recordPermission(host: host, kind: kind,
-                                           decision: allowed ? "allow" : "deny")
-                    decisionHandler(allowed ? .grant : .deny)
-                }
+            // Site decision first, then the iOS camera/microphone
+            // authorization (requested if never asked). Grant only
+            // when both allow it.
+            Task { @MainActor in
+                let allowed = await store.authorizePermission(
+                    host: host, kind: kind)
+                decisionHandler(allowed ? .grant : .deny)
             }
         }
 
@@ -524,6 +844,20 @@ struct WebView: UIViewRepresentable {
             guard let store, let linkURL = elementInfo.linkURL else {
                 completionHandler(nil)
                 return
+            }
+            // Per-site desktop override / global desktop default:
+            // re-apply UA + content mode before the load when the
+            // destination site wants a different mode than the tab.
+            if scheme.hasPrefix("http"),
+               navigationAction.targetFrame?.isMainFrame == true,
+               let tab = store.tabs.first(where: { $0.id == tabID }) {
+                let desktop = store.effectiveDesktopMode(
+                    host: url.host, tabDesktop: tab.desktopMode)
+                if desktop != tab.desktopMode {
+                    WebViewConfigurator.apply(to: webView, tab: tab,
+                                              store: store,
+                                              hostOverride: url.host)
+                }
             }
             let isPrivate = store.tabs.first { $0.id == tabID }?.isPrivate ?? false
             let configuration = UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
@@ -603,7 +937,7 @@ struct WebView: UIViewRepresentable {
                   store.settings.cosmeticFilteringEnabled,
                   let host = webView.url?.host,
                   let script = AdScripts.hostScript(forHost: host) else { return }
-            webView.evaluateJavaScript(script, in: nil, in: .page) { _, _ in }
+            webView.evaluateJavaScript(script, in: nil, in: .page) { _ in }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -629,7 +963,7 @@ struct WebView: UIViewRepresentable {
                 || store.settings.autofillAddresses,
                let host = webView.url?.host,
                let fillScript = store.autofillScript(forHost: host) {
-                webView.evaluateJavaScript(fillScript, in: nil, in: .page) { _, _ in }
+                webView.evaluateJavaScript(fillScript, in: nil, in: .page) { _ in }
             }
         }
 
@@ -735,39 +1069,124 @@ final class SkylarkScriptMessageHandler: NSObject, WKScriptMessageHandler,
                                didReceive message: WKScriptMessage) {
         guard let store,
               var payload = message.body as? [String: Any] else { return }
-        let host = message.webView?.url?.host ?? ""
+        // The requesting frame's origin, not the payload and not
+        // necessarily the top page (iframes ask too).
+        let frameHost = message.frameInfo.securityOrigin.host
+        let host = frameHost.isEmpty
+            ? (message.webView?.url?.host ?? "") : frameHost
         payload["host"] = host
         switch message.name {
         case "skylarkAutofill":
             store.handleAutofillMessage(payload)
         case "skylarkPermission":
-            guard (payload["kind"] as? String) == "geolocation",
-                  let id = (payload["id"] as? NSNumber)?.intValue,
-                  let webView = message.webView else { return }
-            handleGeolocation(host: host, id: id, webView: webView, store: store)
+            guard let webView = message.webView else { return }
+            switch payload["kind"] as? String {
+            case "geolocation":
+                guard let id = (payload["id"] as? NSNumber)?.intValue
+                else { return }
+                handleGeolocation(host: host, id: id, webView: webView,
+                                  store: store)
+            case "notifications":
+                guard let id = (payload["id"] as? NSNumber)?.intValue
+                else { return }
+                Task { @MainActor in
+                    let allowed = await store.authorizePermission(
+                        host: host, kind: "notifications")
+                    answerPermission(webView: webView, id: id,
+                                     value: allowed ? "granted" : "denied")
+                }
+            case "genericPermission":
+                guard let id = (payload["id"] as? NSNumber)?.intValue,
+                      let queryKind = payload["queryKind"] as? String
+                else { return }
+                Task { @MainActor in
+                    let allowed = await store.authorizePermission(
+                        host: host, kind: queryKind)
+                    webView.evaluateJavaScript(
+                        "window.__skylarkGenericPermissionResult && window.__skylarkGenericPermissionResult(\(id), \(allowed));",
+                        in: nil, in: .page) { _ in }
+                }
+            case "notificationShow":
+                showNotification(host: host, payload: payload, store: store)
+            case "permissionQuery":
+                guard let id = (payload["id"] as? NSNumber)?.intValue,
+                      let queryKind = payload["queryKind"] as? String
+                else { return }
+                Task { @MainActor in
+                    let state = await permissionState(
+                        host: host, kind: queryKind, store: store)
+                    answerPermission(webView: webView, id: id, value: state)
+                }
+            default:
+                break
+            }
         default:
             break
         }
     }
 
+    private func answerPermission(webView: WKWebView, id: Int, value: String) {
+        webView.evaluateJavaScript(
+            "window.__skylarkPermissionResult && window.__skylarkPermissionResult(\(id), '\(value)');",
+            in: nil, in: .page) { _ in }
+    }
+
+    /// `navigator.permissions.query` state: a stored site deny or a
+    /// denied system permission reads "denied"; both granted reads
+    /// "granted"; anything not yet decided reads "prompt". Querying
+    /// never prompts.
+    private func permissionState(host: String, kind: String,
+                                 store: BrowserStore) async -> String {
+        let kind = SystemPermissionGate.normalizedKind(kind)
+        let decision = store.effectiveDecision(host: host, kind: kind)
+        if decision == "deny" {
+            return "denied"
+        }
+        let system = await SystemPermissionGate.shared.systemState(for: kind)
+        if system == "denied" { return "denied" }
+        if system == "granted", decision == "allow" {
+            return "granted"
+        }
+        return "prompt"
+    }
+
+    /// `new Notification(...)`: deliver a local notification only
+    /// when the site decision and the system authorization both
+    /// allow it right now. Never prompts from here.
+    private func showNotification(host: String, payload: [String: Any],
+                                  store: BrowserStore) {
+        guard store.effectiveDecision(host: host, kind: "notifications")
+                == "allow" else { return }
+        let title = String(((payload["title"] as? String) ?? "").prefix(200))
+        let body = String(((payload["body"] as? String) ?? "").prefix(1000))
+        guard !title.isEmpty || !body.isEmpty else { return }
+        Task { @MainActor in
+            guard await SystemPermissionGate.shared
+                    .systemState(for: "notifications") == "granted"
+            else {
+                store.showToast(String(localized: "Notifications are off for Skylark. Turn them on in Settings > Notifications > Skylark."))
+                return
+            }
+            let content = UNMutableNotificationContent()
+            content.title = title.isEmpty ? host : title
+            content.body = body
+            content.sound = .default
+            let request = UNNotificationRequest(
+                identifier: UUID().uuidString,
+                content: content, trigger: nil)
+            try? await UNUserNotificationCenter.current().add(request)
+        }
+    }
+
     private func handleGeolocation(host: String, id: Int,
                                    webView: WKWebView, store: BrowserStore) {
-        switch store.permissionDecision(host: host, kind: "geolocation") {
-        case "allow":
-            requestLocation(webView: webView, id: id)
-        case "deny":
-            answerGeolocation(webView: webView, id: id, errorCode: 1)
-        default:
-            Task { @MainActor in
-                let allowed = await store.requestPermission(
-                    host: host, kind: "geolocation")
-                store.recordPermission(host: host, kind: "geolocation",
-                                       decision: allowed ? "allow" : "deny")
-                if allowed {
-                    requestLocation(webView: webView, id: id)
-                } else {
-                    answerGeolocation(webView: webView, id: id, errorCode: 1)
-                }
+        Task { @MainActor in
+            // Site decision, then iOS location authorization
+            // (requested if never asked); only then fetch a fix.
+            if await store.authorizePermission(host: host, kind: "location") {
+                requestLocation(webView: webView, id: id)
+            } else {
+                answerGeolocation(webView: webView, id: id, errorCode: 1)
             }
         }
     }
@@ -788,7 +1207,7 @@ final class SkylarkScriptMessageHandler: NSObject, WKScriptMessageHandler,
     private func answerGeolocation(webView: WKWebView, id: Int, errorCode: Int) {
         webView.evaluateJavaScript(
             "window.__skylarkGeoResult && window.__skylarkGeoResult(\(id), false, \(errorCode), 0, 0);",
-            in: nil, in: .page) { _, _ in }
+            in: nil, in: .page) { _ in }
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
@@ -823,7 +1242,7 @@ final class SkylarkScriptMessageHandler: NSObject, WKScriptMessageHandler,
         for entry in pending {
             entry.webView.evaluateJavaScript(
                 "window.__skylarkGeoResult && window.__skylarkGeoResult(\(entry.id), true, \(latitude), \(longitude), \(accuracy));",
-                in: nil, in: .page) { _, _ in }
+                in: nil, in: .page) { _ in }
         }
     }
 

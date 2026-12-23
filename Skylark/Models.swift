@@ -204,6 +204,7 @@ final class Settings: ObservableObject {
     @Published var autofillCards: Bool { didSet { save() } }
     @Published var autofillAddresses: Bool { didSet { save() } }
     @Published var savePasswords: Bool { didSet { save() } }
+    @Published var alwaysRequestDesktop: Bool { didSet { save() } }
 
     private let defaults = UserDefaults.standard
     private var loading = true
@@ -250,6 +251,7 @@ final class Settings: ObservableObject {
         autofillCards = defaults.object(forKey: "autofillCards") as? Bool ?? true
         autofillAddresses = defaults.object(forKey: "autofillAddresses") as? Bool ?? true
         savePasswords = defaults.object(forKey: "savePasswords") as? Bool ?? true
+        alwaysRequestDesktop = defaults.bool(forKey: "alwaysRequestDesktop")
         loading = false
     }
 
@@ -295,6 +297,7 @@ final class Settings: ObservableObject {
         defaults.set(autofillCards, forKey: "autofillCards")
         defaults.set(autofillAddresses, forKey: "autofillAddresses")
         defaults.set(savePasswords, forKey: "savePasswords")
+        defaults.set(alwaysRequestDesktop, forKey: "alwaysRequestDesktop")
     }
 
     /// Engine for a tab, honoring the private-browsing choice.
@@ -346,6 +349,7 @@ final class Settings: ObservableObject {
         var autofillCards: Bool?
         var autofillAddresses: Bool?
         var savePasswords: Bool?
+        var alwaysRequestDesktop: Bool?
     }
 
     var snapshot: Snapshot {
@@ -388,7 +392,8 @@ final class Settings: ObservableObject {
                  doNotTrack: doNotTrack,
                  autofillCards: autofillCards,
                  autofillAddresses: autofillAddresses,
-                 savePasswords: savePasswords)
+                 savePasswords: savePasswords,
+                 alwaysRequestDesktop: alwaysRequestDesktop)
     }
 
     func apply(_ snapshot: Snapshot) {
@@ -435,6 +440,7 @@ final class Settings: ObservableObject {
         if let v = snapshot.autofillCards { autofillCards = v }
         if let v = snapshot.autofillAddresses { autofillAddresses = v }
         if let v = snapshot.savePasswords { savePasswords = v }
+        if let v = snapshot.alwaysRequestDesktop { alwaysRequestDesktop = v }
     }
 
     var effectiveUserAgent: String? {

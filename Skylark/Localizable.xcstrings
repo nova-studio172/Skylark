@@ -3000,6 +3000,446 @@
           }
         }
       }
+    },
+    "the camera and microphone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机和麦克风"
+          }
+        }
+      }
+    },
+    "Camera and Microphone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机和麦克风"
+          }
+        }
+      }
+    },
+    "Camera is off for Skylark. Turn it on in Settings > Privacy & Security > Camera.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的相机权限已关闭。请在“设置 > 隐私与安全性 > 相机”中开启。"
+          }
+        }
+      }
+    },
+    "Microphone is off for Skylark. Turn it on in Settings > Privacy & Security > Microphone.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的麦克风权限已关闭。请在“设置 > 隐私与安全性 > 麦克风”中开启。"
+          }
+        }
+      }
+    },
+    "Camera or microphone is off for Skylark. Turn them on in Settings > Privacy & Security.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的相机或麦克风权限已关闭。请在“设置 > 隐私与安全性”中开启。"
+          }
+        }
+      }
+    },
+    "Location is off for Skylark. Turn it on in Settings > Privacy & Security > Location Services.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的定位权限已关闭。请在“设置 > 隐私与安全性 > 定位服务”中开启。"
+          }
+        }
+      }
+    },
+    "Notifications are off for Skylark. Turn them on in Settings > Notifications > Skylark.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的通知权限已关闭。请在“设置 > 通知 > Skylark”中开启。"
+          }
+        }
+      }
+    },
+    "This permission is off for Skylark. Turn it on in Settings.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skylark 的此项权限已关闭。请在“设置”中开启。"
+          }
+        }
+      }
+    },
+    "Camera": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相机"
+          }
+        }
+      }
+    },
+    "Microphone": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风"
+          }
+        }
+      }
+    },
+    "Notifications": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知"
+          }
+        }
+      }
+    },
+    "Website Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站设置"
+          }
+        }
+      }
+    },
+    "Content": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容"
+          }
+        }
+      }
+    },
+    "Always Request Desktop Website": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终请求桌面版网页"
+          }
+        }
+      }
+    },
+    "Permissions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "权限"
+          }
+        }
+      }
+    },
+    "Autoplay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动播放"
+          }
+        }
+      }
+    },
+    "Allow Audio and Video": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许音频和视频"
+          }
+        }
+      }
+    },
+    "Persistent Storage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持久存储"
+          }
+        }
+      }
+    },
+    "Cross-Site Cookies": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨站 Cookie"
+          }
+        }
+      }
+    },
+    "DRM-Controlled Content": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受 DRM 控制的内容"
+          }
+        }
+      }
+    },
+    "Device Apps and Services": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备应用和服务"
+          }
+        }
+      }
+    },
+    "Local Network Devices": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地网络设备"
+          }
+        }
+      }
+    },
+    "Ask Every Time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次都问我"
+          }
+        }
+      }
+    },
+    "Block": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阻止"
+          }
+        }
+      }
+    },
+    "Exception Websites": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例外网站"
+          }
+        }
+      }
+    },
+    "No Exception Websites": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有例外网站"
+          }
+        }
+      }
+    },
+    "When you change a permission or the desktop setting for a specific website, it will appear here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当你为某个网站更改权限或桌面版设置时，它会出现在这里。"
+          }
+        }
+      }
+    },
+    "Reset All Exceptions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置所有例外"
+          }
+        }
+      }
+    },
+    "Reset all website exceptions?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置所有网站例外？"
+          }
+        }
+      }
+    },
+    "Websites will use the global defaults again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站将重新使用全局默认值。"
+          }
+        }
+      }
+    },
+    "Desktop Website": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌面版网站"
+          }
+        }
+      }
+    },
+    "Request Desktop Website": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求桌面版网站"
+          }
+        }
+      }
+    },
+    "Use Global Default": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用全局默认"
+          }
+        }
+      }
+    },
+    "Exception for this website": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此网站的例外"
+          }
+        }
+      }
+    },
+    "Default: Allow": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认：允许"
+          }
+        }
+      }
+    },
+    "Default: Block": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认：阻止"
+          }
+        }
+      }
+    },
+    "Default: Ask Every Time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认：每次都问我"
+          }
+        }
+      }
+    },
+    "Delete Exception": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除例外"
+          }
+        }
+      }
+    },
+    "autoplay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动播放"
+          }
+        }
+      }
+    },
+    "persistent storage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "持久存储"
+          }
+        }
+      }
+    },
+    "cross-site cookies": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跨站 Cookie"
+          }
+        }
+      }
+    },
+    "DRM-controlled content": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受 DRM 控制的内容"
+          }
+        }
+      }
+    },
+    "device apps and services": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备应用和服务"
+          }
+        }
+      }
+    },
+    "local network devices": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地网络设备"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
